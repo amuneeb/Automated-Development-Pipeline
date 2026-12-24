@@ -1,0 +1,45 @@
+name: Deploy to GitHub Pages
+
+# Every merge to main: check, release, test the live site, and put the previous
+# version back if those tests fail. Run it by hand to release an earlier commit.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Full commit ID to release, to go back to an earlier version. Leave blank for the latest.
+        type: string
+      drill:
+        description: Practice run. Treats the release as broken, to test the automatic rollback.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One release at a time: let a running deploy finish instead of cancelling it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    # An earlier commit already passed its checks before it was merged.
+    if: ${{ !inputs.commit }}
+    uses: ./.github/workflows/checks.yml
+
+  release:
+    needs: checks
+    if: >-
+      ${{ !cancelled() &&
+      (needs.checks.result == 'success' || needs.checks.result == 'skipped') }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/deploy-github-pages.yml@PIPELINE_COMMIT # PIPELINE_VERSION
+    with:
+      site-url: SITE_URL
+      commit: ${{ inputs.commit || '' }}
+      drill: ${{ inputs.drill || false }}

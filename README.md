@@ -1,0 +1,35 @@
+# Automated Development Pipeline
+
+Takes an issue to a live release with AI doing the work and a person making the decisions. It runs on GitHub Actions, inside each project that uses it.
+
+1. **Ask:** the owner writes an issue and adds the `build` label.
+2. **Build:** Claude Code writes the change and a bot opens a pull request. The owner can also have Codex build it.
+3. **Check:** the project's own tests run.
+4. **Review:** the AI that did not write the change reviews it. The owner can comment `/fix` to have Claude correct its own pull request, twice at most.
+5. **Approve:** only the owner merges.
+6. **Release:** the merge goes live and the live site is tested. If those tests fail, the previous version is put back.
+7. **Watch:** the site is checked every half hour. A problem opens an issue.
+
+## Safety
+
+- Only the repository owner can start a build, and only from an issue they wrote.
+- The AI never holds a key that can change the repository. It hands over a patch, and a separate job checks and publishes it.
+- The bot cannot change workflows, AI instructions, or anything else in `.github/`.
+- There are no secrets here. Each project keeps its own in a GitHub environment that only its `main` branch can use.
+- Projects pin an exact commit, so a change here reaches them only when their owner merges the update.
+
+## What is in here
+
+| Folder               | Contents                                                  |
+| -------------------- | --------------------------------------------------------- |
+| `.github/workflows/` | The shared workflows (`checks.yml` is only for this repo) |
+| `scripts/`           | The decisions behind them, with tests                     |
+| `prompts/`           | What the builder and reviewer are told                    |
+| `templates/`         | Files to copy into a project                              |
+| `docs/SETUP.md`      | How to connect a project                                  |
+
+Releases to GitHub Pages are supported now. Other platforms will be added when a project needs one.
+
+## Using it
+
+This repository is public so that its owner's projects can run it. It has no license, so please ask before reusing it.

@@ -1,0 +1,19 @@
+name: Sensitive files
+
+# Labels pull requests that touch files needing a closer look.
+on:
+  workflow_run:
+    workflows: [Checks]
+    types: [requested]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+concurrency:
+  group: sensitive-files-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  sensitive-files:
+    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/sensitive-files.yml@PIPELINE_COMMIT # PIPELINE_VERSION

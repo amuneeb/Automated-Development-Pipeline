@@ -1,0 +1,47 @@
+name: Monitor
+
+# Checks the live site, or a release that just ended. A problem opens an issue
+# assigned to the owner, which closes itself once the problem is gone. With "drill"
+# it looks for a page that does not exist, to practise.
+on:
+  workflow_call:
+    inputs:
+      site-url:
+        description: The live site's address, without a slash at the end
+        required: true
+        type: string
+      drill:
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - name: Get the pipeline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Check, then open or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OWNER: ${{ github.repository_owner }}
+          SITE_URL: ${{ inputs.site-url }}
+          RUN_URL: >-
+            ${{ github.event.workflow_run.html_url ||
+            format('{0}/{1}/actions/runs/{2}', github.server_url, github.repository, github.run_id) }}
+          TARGET: ${{ github.event_name == 'workflow_run' && 'release' || 'site' }}
+          RELEASE_RUN: ${{ github.event.workflow_run.id }}
+          DRILL: ${{ inputs.drill }}
+        run: node scripts/monitor.mjs "$TARGET"

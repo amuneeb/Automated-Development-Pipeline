@@ -1,0 +1,33 @@
+name: Monitor
+
+# Checks the live site every half hour, and every release when it ends. A problem
+# opens an issue assigned to the owner. Run it with "drill" to practise.
+on:
+  schedule:
+    - cron: "13,43 * * * *"
+  workflow_run:
+    workflows: [Deploy to GitHub Pages]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: Practice run. Pretends a page is down, to test the alert.
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+  contents: read
+  issues: write
+
+# One check of each kind at a time, so a problem never opens two issues.
+concurrency:
+  group: monitor-${{ github.event_name == 'workflow_run' && 'release' || 'site' }}
+
+jobs:
+  monitor:
+    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/monitor.yml@PIPELINE_COMMIT # PIPELINE_VERSION
+    with:
+      site-url: SITE_URL
+      drill: ${{ inputs.drill || false }}

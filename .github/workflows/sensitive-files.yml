@@ -1,0 +1,36 @@
+name: Sensitive files
+
+# Labels a pull request that touches files needing a closer look. Projects start it
+# with workflow_run, which uses their main branch, so a pull request cannot change
+# its own check. Never check out or run the pull request's code here.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the pipeline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          path: .pipeline-source
+      # Outside the project, so nothing in the project can change or load it.
+      - run: mv .pipeline-source "$RUNNER_TEMP/pipeline"
+      - name: Label the pull request if it touches sensitive files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: bash "$RUNNER_TEMP/pipeline/scripts/label-sensitive-files.sh"

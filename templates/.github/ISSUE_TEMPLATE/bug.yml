@@ -1,0 +1,24 @@
+name: Bug
+description: Something is broken or wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what-happens
+    attributes:
+      label: What happens
+      description: Include the page address, and the device and browser if it matters.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What should happen
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to see it
+      value: "1. "
+    validations:
+      required: true

@@ -1,0 +1,139 @@
+import { describe, expect, it } from "vitest";
+import {
+  decide,
+  formatComment,
+  isInstructions,
+  parseReview,
+  passes,
+  reviewedCommits,
+  reviewerFor,
+} from "./ai-review-lib.mjs";
+
+const head = "a".repeat(40);
+const other = (digit) => String(digit).repeat(40);
+const finding = {
+  severity: "major",
+  file: "src/a.ts",
+  line: 3,
+  problem: "Wrong total",
+  fix: "Add tax",
+};
+const ready = { ready: true, draft: false, head, reviewed: [], manual: false };
+
+describe("decide", () => {
+  it("reviews a new commit", () => {
+    expect(decide(ready).action).toBe("review");
+  });
+  it("skips without a reviewer, for drafts, and for reviewed commits", () => {
+    expect(decide({ ...ready, ready: false }).action).toBe("skip");
+    expect(decide({ ...ready, draft: true }).action).toBe("skip");
+    expect(decide({ ...ready, reviewed: [head] }).action).toBe("skip");
+  });
+  it("hands over to the owner after three reviews, unless started by hand", () => {
+    const reviewed = [other(1), other(2), other(3)];
+    expect(decide({ ...ready, reviewed }).action).toBe("limit");
+    expect(decide({ ...ready, reviewed, manual: true }).action).toBe("review");
+  });
+});
+
+describe("reviewerFor", () => {
+  it("never picks the AI that wrote the pull request", () => {
+    const pull = { branch: "claude/issue-1", labels: ["author:claude"] };
+    expect(reviewerFor(pull)).toBe("Codex");
+    expect(reviewerFor({ branch: "codex/add-x", labels: [] })).toBe("Claude");
+    expect(reviewerFor({ branch: "x", labels: ["author:codex"] })).toBe(
+      "Claude",
+    );
+    expect(reviewerFor({ branch: "pipeline/codex/", labels: [] })).toBe(
+      "Codex",
+    );
+  });
+});
+
+describe("isInstructions", () => {
+  it("finds files Claude Code would obey, at any depth", () => {
+    for (const path of [
+      "CLAUDE.md",
+      "src/claude.local.md",
+      ".mcp.json",
+      "a/.claude/settings.json",
+    ]) {
+      expect(isInstructions(path)).toBe(true);
+    }
+    for (const path of ["src/CLAUDE.md.ts", "AGENTS.md", "src/claude.ts"]) {
+      expect(isInstructions(path)).toBe(false);
+    }
+  });
+});
+
+describe("reviewedCommits", () => {
+  it("counts only comments this workflow posted", () => {
+    const body = formatComment({
+      review: { summary: "Fine", findings: [] },
+      reviewer: "Codex",
+      head,
+      number: 1,
+    });
+    expect(
+      reviewedCommits([
+        { author: "github-actions[bot]", body },
+        { author: "someone", body },
+        { author: "github-actions[bot]", body: "Unrelated" },
+      ]),
+    ).toEqual([head]);
+  });
+});
+
+describe("parseReview", () => {
+  it("rejects anything outside the agreed format", () => {
+    expect(() => parseReview("")).toThrow();
+    expect(() => parseReview("Looks good!")).toThrow();
+    expect(() =>
+      parseReview(
+        JSON.stringify({
+          summary: "x",
+          findings: [{ ...finding, severity: "huge" }],
+        }),
+      ),
+    ).toThrow();
+  });
+  it("accepts a valid review", () => {
+    const review = { summary: "One bug", findings: [finding] };
+    expect(parseReview(JSON.stringify(review))).toEqual(review);
+  });
+});
+
+describe("passes", () => {
+  it("fails only on critical and major findings", () => {
+    const withSeverity = (severity) => ({
+      summary: "",
+      findings: [{ ...finding, severity }],
+    });
+    expect(passes({ summary: "", findings: [] })).toBe(true);
+    expect(passes(withSeverity("minor"))).toBe(true);
+    expect(passes(withSeverity("major"))).toBe(false);
+    expect(passes(withSeverity("critical"))).toBe(false);
+  });
+});
+
+describe("formatComment", () => {
+  it("puts the worst finding first and defuses mentions, HTML, and images", () => {
+    const comment = formatComment({
+      review: {
+        summary: "Hi @someone <b>x</b> ![i](https://example.com/i.png)",
+        findings: [finding, { ...finding, severity: "critical", line: 0 }],
+      },
+      reviewer: "Codex",
+      head,
+      number: 2,
+    });
+    expect(comment).toContain("changes needed");
+    expect(comment.indexOf("**Critical**")).toBeLessThan(
+      comment.indexOf("**Major**"),
+    );
+    expect(comment).toContain("`src/a.ts:3`");
+    expect(comment).not.toContain("@someone");
+    expect(comment).not.toContain("<b>");
+    expect(comment).not.toContain("![");
+  });
+});

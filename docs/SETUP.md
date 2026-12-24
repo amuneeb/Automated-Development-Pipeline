@@ -1,0 +1,58 @@
+# Connect a project
+
+Do these in order. The project's owner does the steps marked **Owner**, because they involve signing in or handling keys.
+
+## 1. Copy the files
+
+Copy everything in `templates/` into the project, then:
+
+- Replace `PIPELINE_COMMIT` with the full commit ID of the version to use, and `PIPELINE_VERSION` with its name.
+- Replace `SITE_URL` with the live address, without a slash at the end.
+- Change `checks.yml` and `AGENTS.md` to match the project's own commands.
+- Leave out `deploy.yml` and `monitor.yml` if the project does not release to GitHub Pages.
+
+The defaults suit a Node project at the top of the repository. The inputs at the top of each shared workflow show what can be changed.
+
+## 2. Create the labels
+
+```bash
+gh label create build --color 1D76DB --description "Start a build with the project's default AI"
+gh label create build:claude --color 1D76DB --description "Start a build with Claude Code"
+gh label create build:codex --color 1D76DB --description "Start a build with Codex"
+gh label create architecture --color 5319E7 --description "Needs an approved design before coding"
+gh label create needs-manual-test --color FBCA04 --description "A person must test this before release"
+gh label create priority:high --color B60205 --description "Goes first in the queue"
+gh label create author:claude --color C5DEF5 --description "Written by Claude Code (set by the pipeline)"
+gh label create author:codex --color C5DEF5 --description "Written by Codex (set by the pipeline)"
+gh label create needs-owner --color D93F0B --description "Waiting for the owner to decide (set by the pipeline)"
+gh label create sensitive-files --color D93F0B --description "Touches files that need a closer look (set by the pipeline)"
+```
+
+## 3. Create the bot (Owner)
+
+One private GitHub App per GitHub account, installed only on the projects that use the pipeline. It needs these repository permissions and nothing else: Contents, Issues, and Pull requests, all read and write. It needs no webhook.
+
+## 4. Add the keys (Owner)
+
+Create an environment named `ai-builder` that only the `main` branch can use, with:
+
+| Kind     | Name                       | Value                                       |
+| -------- | -------------------------- | ------------------------------------------- |
+| Secret   | `CLAUDE_CODE_OAUTH_TOKEN`  | From `claude setup-token`; lasts one year   |
+| Secret   | `PIPELINE_APP_PRIVATE_KEY` | The bot's private key                       |
+| Secret   | `OPENAI_API_KEY`           | Optional; see below                         |
+| Variable | `PIPELINE_APP_CLIENT_ID`   | The bot's client ID                         |
+| Variable | `PIPELINE_APP_SLUG`        | The bot's name as it appears in its address |
+
+Without `OPENAI_API_KEY`, connect Codex's own GitHub reviews to the project instead.
+
+## 5. Protect main
+
+Require a pull request, the `checks` status, an up-to-date branch, and one approval. Let only repository admins bypass the approval, and only through a pull request. Block force pushes and deletion.
+
+## 6. Prove it
+
+- Open a pull request that fails a check, and confirm it cannot merge.
+- Label a small issue `build`, and follow it to a merge.
+- Run the deploy workflow with `drill`, and confirm the previous version comes back.
+- Run the monitor with `drill`, and confirm an issue opens, then closes after a normal run.

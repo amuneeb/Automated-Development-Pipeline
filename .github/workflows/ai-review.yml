@@ -1,0 +1,215 @@
+name: AI review
+
+# Once a pull request's checks pass, the AI that did not write it reviews it, and
+# this posts what it finds: Claude reviews Codex's work. Codex reviews the rest, but
+# only with an OPENAI_API_KEY; without one, Codex's own GitHub reviews do that.
+# Projects start it with workflow_run, which uses their main branch's settings and
+# pinned version, so a pull request cannot change its own review. The pull request's code is only
+# read, never run. The jobs that hold an AI's key cannot write to GitHub.
+on:
+  workflow_call:
+    inputs:
+      pr:
+        description: Number of a pull request to review now, when started by hand
+        type: string
+        default: ""
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN:
+        required: true
+      OPENAI_API_KEY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    # Only pull requests from this repository, so strangers cannot spend the budget.
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.actor.login != 'dependabot[bot]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ai-builder
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      reviewer: ${{ steps.prepare.outputs.reviewer }}
+      action: ${{ steps.prepare.outputs.action }}
+      pr: ${{ steps.prepare.outputs.pr }}
+      head: ${{ steps.prepare.outputs.head }}
+      base: ${{ steps.prepare.outputs.base }}
+      number: ${{ steps.prepare.outputs.number }}
+    steps:
+      - name: Get the pipeline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - id: prepare
+        name: Decide whether to review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          HAS_CODEX: ${{ secrets.OPENAI_API_KEY != '' }}
+          HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          PR_INPUT: ${{ inputs.pr }}
+        run: node scripts/ai-review.mjs prepare
+
+  codex:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.action == 'review' && needs.prepare.outputs.reviewer == 'Codex' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ai-builder
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      review: ${{ steps.codex.outputs.final-message }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the pipeline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          path: .pipeline-source
+      # Outside the project, so nothing in the project can change or load it.
+      - run: mv .pipeline-source "$RUNNER_TEMP/pipeline"
+      - name: Get the pull request's code, to read only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Gather the changes and what was asked for
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ needs.prepare.outputs.pr }}
+          BASE: ${{ needs.prepare.outputs.base }}
+          HEAD: ${{ needs.prepare.outputs.head }}
+        run: node "$RUNNER_TEMP/pipeline/scripts/ai-review.mjs" collect
+      # Must stay the last step: the action removes this machine's admin rights.
+      - id: codex
+        name: Review with Codex
+        uses: openai/codex-action@72a8252ca7bc8723ad872daa57b92783c378dc11 # v1.16
+        with:
+          openai-api-key: ${{ secrets.OPENAI_API_KEY }}
+          codex-version: 0.178.0
+          model: gpt-6.2-sol
+          effort: medium
+          permission-profile: ":read-only"
+          prompt-file: .pipeline/prompt.md
+          output-schema-file: .pipeline/result.schema.json
+
+  claude:
+    needs: prepare
+    if: ${{ needs.prepare.outputs.action == 'review' && needs.prepare.outputs.reviewer == 'Claude' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ai-builder
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      review: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the pipeline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+          path: .pipeline-source
+      # Outside the project, so nothing in the project can change or load it.
+      - run: mv .pipeline-source "$RUNNER_TEMP/pipeline"
+      - name: Get the pull request's code, to read only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          path: pr
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: collect
+        name: Gather the changes and what was asked for
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ needs.prepare.outputs.pr }}
+          BASE: ${{ needs.prepare.outputs.base }}
+          HEAD: ${{ needs.prepare.outputs.head }}
+        run: node "$RUNNER_TEMP/pipeline/scripts/ai-review.mjs" collect
+      # Claude can only read, and only in this folder, so nothing in the pull
+      # request can make it run a command or reach its own token.
+      - id: claude
+        name: Review with Claude Code
+        uses: anthropics/claude-code-action@bbf0250c9672175517039bce8e01e0ec1dfc7b23 # v1.0.298
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: chatgpt-codex-connector
+          prompt: Follow the instructions in .pipeline/prompt.md.
+          claude_args: |
+            --model opus
+            --max-turns 100
+            --tools "Read,Glob,Grep"
+            --disallowedTools "Read(//proc/**)"
+            --json-schema '${{ steps.collect.outputs.schema }}'
+
+  report:
+    needs: [prepare, codex, claude]
+    if: >-
+      ${{ !cancelled() && needs.prepare.result == 'success' &&
+      needs.prepare.outputs.action != 'skip' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Get the pipeline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Post the review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ACTION: ${{ needs.prepare.outputs.action }}
+          PR: ${{ needs.prepare.outputs.pr }}
+          HEAD: ${{ needs.prepare.outputs.head }}
+          NUMBER: ${{ needs.prepare.outputs.number }}
+          REVIEWER: ${{ needs.prepare.outputs.reviewer }}
+          REVIEW: ${{ needs.codex.outputs.review || needs.claude.outputs.review }}
+        run: node scripts/ai-review.mjs report

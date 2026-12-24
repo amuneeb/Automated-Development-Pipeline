@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "outcome",
+    "title",
+    "message",
+    "checked",
+    "manual_test",
+    "risks"
+  ],
+  "properties": {
+    "outcome": {
+      "type": "string",
+      "enum": ["built", "question", "proposal"]
+    },
+    "title": { "type": "string" },
+    "message": { "type": "string" },
+    "checked": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string" }
+    },
+    "manual_test": { "type": "string" },
+    "risks": { "type": "string" }
+  }
+}

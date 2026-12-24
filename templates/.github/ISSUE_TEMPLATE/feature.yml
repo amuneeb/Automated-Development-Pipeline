@@ -1,0 +1,29 @@
+name: Feature or change
+description: Something new, or a change to how the site works or looks
+labels: [enhancement]
+body:
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: Who needs this, and what problem does it solve?
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: Results someone can check, one per line. These become the tests.
+      value: "- [ ] "
+    validations:
+      required: true
+  - type: textarea
+    id: not-included
+    attributes:
+      label: Not included
+      description: Anything nearby that should be left alone.
+  - type: textarea
+    id: manual-test
+    attributes:
+      label: Manual test
+      description: If a person must check this before release, say who, on which devices, and what they should confirm. Otherwise leave it blank.

@@ -1,0 +1,7 @@
+# Changes to matching files get the "sensitive-files" label, in every project.
+# One extended regular expression per line, matched against the file path.
+^\.github/
+^\.claude/
+(^|/)(AGENTS|CLAUDE)\.md$
+(^|/)(infra|migrations|auth)/
+(^|/)\.env
