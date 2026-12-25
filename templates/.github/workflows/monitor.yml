@@ -1,7 +1,8 @@
 name: Monitor
 
-# Checks the live site every half hour, and every release when it ends. A problem
-# opens an issue assigned to the owner. Run it with "drill" to practise.
+# Checks every release when it ends, and the live site on a schedule. GitHub often
+# delays or skips scheduled runs, so hours can pass between those. A problem opens an
+# issue assigned to the owner. Run it with "drill" to practise.
 on:
   schedule:
     - cron: "13,43 * * * *"
