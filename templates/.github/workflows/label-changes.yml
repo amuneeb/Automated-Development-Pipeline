@@ -1,0 +1,17 @@
+name: Label changes
+
+# Does nothing itself. "Manual test" runs after it, from main, so that a pull request
+# cannot change its own check.
+on:
+  pull_request:
+    types: [labeled, unlabeled]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "A label changed."

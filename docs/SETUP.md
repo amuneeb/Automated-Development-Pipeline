@@ -9,6 +9,7 @@ Copy everything in `templates/` into the project, then:
 - Replace `PIPELINE_COMMIT` with the full commit ID of the version to use, and `PIPELINE_VERSION` with its name.
 - Replace `SITE_URL` with the live address, without a slash at the end.
 - Change `checks.yml` and `AGENTS.md` to match the project's own commands.
+- If testers have a place to try a change before it goes live, give its address to `manual-test.yml` as the input `test-site`.
 - Leave out `deploy.yml` and `monitor.yml` if the project does not release to GitHub Pages.
 
 The defaults suit a Node project at the top of the repository. The inputs at the top of each shared workflow show what can be changed.
@@ -50,9 +51,12 @@ Without `OPENAI_API_KEY`, connect Codex's own GitHub reviews to the project inst
 
 Require a pull request, the `checks` status, an up-to-date branch, and one approval. Let only repository admins bypass the approval, and only through a pull request. Block force pushes and deletion.
 
+Once `manual-test.yml` is on `main`, run it by hand, then require the `Manual test` status too. Requiring it earlier would block every pull request.
+
 ## 6. Prove it
 
 - Open a pull request that fails a check, and confirm it cannot merge.
 - Label a small issue `build`, and follow it to a merge.
+- Add `needs-manual-test` to a pull request, and confirm it cannot merge until you comment `/tested pass` and who tested it.
 - Run the deploy workflow with `drill`, and confirm the previous version comes back.
 - Run the monitor with `drill`, and confirm an issue opens, then closes after a normal run.

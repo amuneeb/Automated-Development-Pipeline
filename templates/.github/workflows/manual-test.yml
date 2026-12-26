@@ -1,0 +1,35 @@
+name: Manual test
+
+# A pull request with the "needs-manual-test" label cannot merge until the owner
+# comments "/tested pass" and who tested it. The daily run sends reminders.
+on:
+  workflow_run:
+    workflows: [Checks, Label changes]
+    types: [completed]
+  issue_comment:
+    types: [created, edited, deleted]
+  schedule:
+    - cron: "23 15 * * *"
+  workflow_dispatch:
+
+permissions:
+  checks: read
+  contents: read
+  issues: write
+  pull-requests: write
+  statuses: write
+
+concurrency:
+  # One at a time. Comments that do not matter get their own group, so they cannot
+  # push a waiting run out.
+  group: >-
+    manual-test-${{ github.event_name == 'issue_comment' &&
+    !(github.event.issue.pull_request && github.event.comment.user.login == github.repository_owner) &&
+    github.run_id || 'all' }}
+
+jobs:
+  manual-test:
+    if: >-
+      ${{ github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request && github.event.comment.user.login == github.repository_owner) }}
+    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/manual-test.yml@PIPELINE_COMMIT # PIPELINE_VERSION

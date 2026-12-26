@@ -10,18 +10,22 @@ const load = (path) =>
 const required = (settings) =>
   Object.keys(settings).filter((name) => settings[name].required);
 
-const calls = readdirSync(
+const workflows = readdirSync(
   new URL("../templates/.github/workflows/", import.meta.url),
-).flatMap((file) => {
-  const workflow = load(`templates/.github/workflows/${file}`);
-  return Object.values(workflow.jobs)
+).map((file) => ({
+  file,
+  workflow: load(`templates/.github/workflows/${file}`),
+}));
+
+const calls = workflows.flatMap(({ file, workflow }) =>
+  Object.values(workflow.jobs)
     .filter(({ uses }) => uses?.startsWith(SHARED))
     .map((job) => {
       const name = job.uses.slice(SHARED.length).split("@")[0];
       const allowed = job.permissions ?? workflow.permissions;
       return { file, name, job, allowed };
-    });
-});
+    }),
+);
 
 /** Every permission a shared workflow's jobs ask for, including nested ones. */
 function needs(name) {
@@ -34,7 +38,14 @@ function needs(name) {
 
 describe("templates", () => {
   it("call the shared workflows", () => {
-    expect(calls.length).toBe(5);
+    expect(calls.length).toBe(6);
+  });
+  it("wait only for workflows that exist", () => {
+    const names = workflows.map(({ workflow }) => workflow.name);
+    const awaited = workflows.flatMap(
+      ({ workflow }) => workflow.on.workflow_run?.workflows ?? [],
+    );
+    expect(names).toEqual(expect.arrayContaining(awaited));
   });
   it.each(calls)("$file fits $name", ({ name, job, allowed }) => {
     const { inputs = {}, secrets = {} } =
