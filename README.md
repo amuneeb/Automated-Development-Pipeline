@@ -8,7 +8,7 @@ Takes an issue to a live release with AI doing the work and a person making the 
 4. **Review:** the AI that did not write the change reviews it. The owner can comment `/fix` to have Claude correct its own pull request, twice at most.
 5. **Approve:** only the owner merges.
 6. **Release:** the merge goes live and the live site is tested. If those tests fail, the previous version is put back.
-7. **Watch:** the site is checked every half hour. A problem opens an issue.
+7. **Watch:** the site is checked after every release and on a schedule. A problem opens an issue. The schedule asks for every half hour, but GitHub often delays or skips scheduled runs, so expect hours between checks. For quick outage alerts, use an uptime service as well.
 
 ## Safety
 
