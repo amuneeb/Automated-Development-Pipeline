@@ -26,4 +26,4 @@ body:
     id: manual-test
     attributes:
       label: Manual test
-      description: If a person must check this before release, say who, on which devices, and what they should confirm. Otherwise leave it blank.
+      description: If a person must check this before release, say who, on which devices, and what they should confirm. Then add the needs-manual-test label, which holds the change back until it is tested. Otherwise leave this blank.

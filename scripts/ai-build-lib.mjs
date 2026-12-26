@@ -1,5 +1,6 @@
 // Decisions and formatting for the AI builder. No network access, so it can be tested.
 import { clean } from "./ai-review-lib.mjs";
+import { testOf } from "./manual-test-lib.mjs";
 
 /** Labels that start a build with Claude. */
 export const BUILD_LABELS = ["build", "build:claude"];
@@ -54,7 +55,7 @@ export function decideBuild({ ready, ownIssue, issueOpen, openPullRequest }) {
 /**
  * What a fix should deal with: review threads that are neither resolved nor
  * outdated, with the owner's and Codex's comments, and this repository's own AI
- * review of the current commit, if it asked for changes.
+ * review and manual test of the current commit, if they asked for changes.
  */
 export function openFindings({ threads, comments, head, owner }) {
   const fromThreads = threads
@@ -81,7 +82,12 @@ export function openFindings({ threads, comments, head, owner }) {
         /^### AI review by .*: changes needed$/m.test(body),
     )
     .map(({ author, body }) => ({ author, path: "AI review", body }));
-  return [...fromThreads, ...fromReviews];
+  const { answer } = testOf({ comments, head, owner });
+  const fromTest =
+    answer?.outcome === "fail"
+      ? [{ author: owner, path: "Manual test", body: answer.body }]
+      : [];
+  return [...fromThreads, ...fromReviews, ...fromTest];
 }
 
 export const countFixes = (comments, bot) =>
