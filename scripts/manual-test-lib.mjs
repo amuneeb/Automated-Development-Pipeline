@@ -8,6 +8,17 @@ const REMINDER = "<!-- manual-test:reminder -->";
 const REMIND_AFTER = 3 * 24 * 60 * 60 * 1000;
 
 /**
+ * Whether a pull request or issue asks for a test. The label still counts after
+ * anyone but the owner removes it. Removals are oldest first.
+ */
+export function asksForTest({ labels, removals, owner }) {
+  const removal = removals.findLast(({ label }) => label === LABEL);
+  return (
+    labels.includes(LABEL) || (removal && removal.actor !== owner) || false
+  );
+}
+
+/**
  * Reads "/tested pass WHO" or "/tested fail WHO: what went wrong". Undefined means
  * the comment is not about a test; no outcome means it is not clear enough.
  */

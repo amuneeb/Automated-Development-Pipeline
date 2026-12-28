@@ -3,10 +3,10 @@
 // Set DRY_RUN=1 to report without changing anything.
 import { execFileSync } from "node:child_process";
 import {
+  asksForTest,
   decide,
   formatReminder,
   formatRequest,
-  LABEL,
   testOf,
 } from "./manual-test-lib.mjs";
 
@@ -18,6 +18,10 @@ const CONTEXT = "Manual test";
 const gh = (...args) =>
   execFileSync("gh", args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
 
+const LABELS = `labels(first: 100) { nodes { name } }
+  timelineItems(itemTypes: [UNLABELED_EVENT], last: 100) {
+    nodes { ... on UnlabeledEvent { actor { login } label { name } } }
+  }`;
 const PULLS = `query ($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
     pullRequests(states: OPEN, baseRefName: "main", first: 50, after: $endCursor) {
@@ -25,9 +29,9 @@ const PULLS = `query ($owner: String!, $name: String!, $endCursor: String) {
       nodes {
         number
         headRefOid
-        labels(first: 100) { nodes { name } }
+        ${LABELS}
         closingIssuesReferences(first: 20) {
-          nodes { labels(first: 100) { nodes { name } } }
+          nodes { ${LABELS} }
         }
       }
     }
@@ -81,7 +85,15 @@ function setStatus(head, { state, description }) {
 function update({ number, headRefOid: head, ...pull }) {
   // An issue's label counts too, because Codex does not copy it to its pull request.
   const needed = [pull, ...pull.closingIssuesReferences.nodes].some(
-    ({ labels }) => labels.nodes.some((label) => label.name === LABEL),
+    ({ labels, timelineItems }) =>
+      asksForTest({
+        labels: labels.nodes.map((label) => label.name),
+        removals: timelineItems.nodes.map(({ actor, label }) => ({
+          actor: actor?.login,
+          label: label?.name,
+        })),
+        owner,
+      }),
   );
   const comments = needed ? getComments(number) : [];
   const { status, post } = decide({

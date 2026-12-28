@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  asksForTest,
   decide,
   formatReminder,
   formatRequest,
@@ -22,6 +23,25 @@ const run = (comments, more) =>
     ...more,
   });
 const state = (...args) => run(...args).status.state;
+
+describe("asksForTest", () => {
+  const label = "needs-manual-test";
+  const by = (actor, name = label) => ({ actor, label: name });
+  const asks = (labels, ...removals) =>
+    asksForTest({ labels, removals, owner });
+  it("follows the label", () => {
+    expect(asks([label])).toBe(true);
+    expect(asks(["build"])).toBe(false);
+  });
+  it("lets only the owner remove it", () => {
+    expect(asks([], by(owner))).toBe(false);
+    expect(asks([], by("helper"))).toBe(true);
+    expect(asks([], by(undefined))).toBe(true);
+    expect(asks([], by("helper"), by(owner))).toBe(false);
+    expect(asks([], by(owner), by("helper"))).toBe(true);
+    expect(asks([], by("helper", "build"))).toBe(false);
+  });
+});
 
 describe("parseResult", () => {
   it.each([
