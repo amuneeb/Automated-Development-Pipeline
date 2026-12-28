@@ -1,0 +1,41 @@
+name: Manual test
+
+# Holds back a pull request with the "needs-manual-test" label, or whose issue has it,
+# until the owner records in a comment that a person tested its latest commit. Every
+# run brings all open pull requests up to date. Never check out or run a pull
+# request's code here.
+on:
+  workflow_call:
+    inputs:
+      test-site:
+        description: Where testers try a change before it goes live, if the project has such a place
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      checks: read
+      contents: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Get the pipeline
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
+      - name: Update every open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          TEST_SITE: ${{ inputs.test-site }}
+        run: node scripts/manual-test.mjs

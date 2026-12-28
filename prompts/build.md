@@ -43,7 +43,8 @@ Write your answer in plain language for a non-specialist:
 - `message`: what changed and why, or your questions or proposal
 - `checked`: one entry per "Done when" item, saying how you checked it. Never leave this
   empty. Say so plainly if you could not check something.
-- `manual_test`: steps for a person with the expected result of each, or "Not needed"
+- `manual_test`: steps for a person with the expected result of each, or "Not needed".
+  Write them for someone who does not code, and use made-up people only
 - `risks`: what could go wrong and how to undo it
 
 When you did not build, leave `title`, `manual_test`, and `risks` empty and put one

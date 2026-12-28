@@ -1,0 +1,18 @@
+name: Pull request changes
+
+# Does nothing itself. "Manual test" runs after it, from main, so that a pull request
+# cannot change its own check.
+on:
+  pull_request:
+    # An edit can link another issue, which may need a test.
+    types: [labeled, unlabeled, edited]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "The labels or description changed."

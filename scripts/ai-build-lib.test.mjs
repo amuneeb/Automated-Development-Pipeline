@@ -167,6 +167,23 @@ describe("openFindings", () => {
     expect(found.map(({ author }) => author)).toEqual(["owner", codex]);
     expect(found[1]).toMatchObject({ path: "a.ts", line: 4 });
   });
+  it("adds the current commit's manual test if it failed", () => {
+    const head = "a".repeat(40);
+    const request = {
+      author: "github-actions[bot]",
+      body: `<!-- manual-test:request commit=${head} -->`,
+    };
+    const says = (body) => ({ author: "owner", body });
+    const failed = says("/tested fail Sam: no email arrived");
+    const passed = says("/tested pass Sam");
+    const findFor = (comments) =>
+      openFindings({ threads: [], comments, head, owner: "owner" });
+    expect(findFor([request, failed])).toEqual([
+      { ...failed, path: "Manual test" },
+    ]);
+    expect(findFor([request, failed, passed])).toEqual([]);
+    expect(findFor([failed, request])).toEqual([]);
+  });
   it("adds this repository's review of the current commit if it failed", () => {
     const review = (commit, verdict) => ({
       author: "github-actions[bot]",
