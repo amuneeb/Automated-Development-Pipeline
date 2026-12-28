@@ -9,13 +9,13 @@ const REMIND_AFTER = 3 * 24 * 60 * 60 * 1000;
 
 /**
  * Whether a pull request or issue asks for a test. The label still counts after
- * anyone but the owner removes it. Removals are oldest first.
+ * anyone but the owner removes it. Removals are oldest first. "truncated" means some
+ * earlier ones are missing, so a test is needed unless the owner's removal is there.
  */
-export function asksForTest({ labels, removals, owner }) {
+export function asksForTest({ labels, removals, truncated, owner }) {
   const removal = removals.findLast(({ label }) => label === LABEL);
-  return (
-    labels.includes(LABEL) || (removal && removal.actor !== owner) || false
-  );
+  if (labels.includes(LABEL)) return true;
+  return removal ? removal.actor !== owner : Boolean(truncated);
 }
 
 /**

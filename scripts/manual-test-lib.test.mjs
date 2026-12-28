@@ -42,6 +42,12 @@ describe("asksForTest", () => {
     expect(asks([], by(owner), by("helper"))).toBe(true);
     expect(asks([], by("helper", "build"))).toBe(false);
   });
+  it("needs a test when the history is too long to be sure", () => {
+    const long = (...removals) =>
+      asksForTest({ labels: [], removals, truncated: true, owner });
+    expect(long(by("helper", "build"))).toBe(true);
+    expect(long(by(owner))).toBe(false);
+  });
 });
 
 describe("parseResult", () => {

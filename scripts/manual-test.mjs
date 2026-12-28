@@ -22,6 +22,7 @@ const gh = (...args) =>
 
 const LABELS = `labels(first: 100) { nodes { name } }
   timelineItems(itemTypes: [UNLABELED_EVENT], last: 100) {
+    pageInfo { hasPreviousPage }
     nodes { ... on UnlabeledEvent { actor { login } label { name } } }
   }`;
 const PULLS = `query ($owner: String!, $name: String!, $endCursor: String) {
@@ -33,6 +34,7 @@ const PULLS = `query ($owner: String!, $name: String!, $endCursor: String) {
         headRefOid
         ${LABELS}
         closingIssuesReferences(first: 20) {
+          pageInfo { hasNextPage }
           nodes { ${LABELS} }
         }
       }
@@ -96,10 +98,15 @@ function update({ number, headRefOid: head, ...pull }) {
         actor: actor?.login,
         label: label?.name,
       })),
+      truncated: timelineItems.pageInfo.hasPreviousPage,
       owner,
     }),
   );
-  const needed = onPull || onIssues.includes(true);
+  const needed =
+    onPull ||
+    onIssues.includes(true) ||
+    // More issues than we read, so one of them may ask for a test.
+    pull.closingIssuesReferences.pageInfo.hasNextPage;
   const comments = needed ? getComments(number) : [];
   const { status, post } = decide({
     needed,
