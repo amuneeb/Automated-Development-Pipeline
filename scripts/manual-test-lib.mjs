@@ -90,6 +90,17 @@ export function decide({ needed, checksPassed, now, ...pull }) {
   return status("pending", waiting, late && !reminded && { post: "reminder" });
 }
 
+const STRICTEST = ["error", "failure", "pending", "success"];
+
+/**
+ * The status for a commit. GitHub shows it on every pull request with that commit,
+ * so one that needs no test must not cover up another that does.
+ */
+export const strictest = (statuses) =>
+  STRICTEST.flatMap((state) =>
+    statuses.filter((status) => status.state === state),
+  )[0];
+
 export function formatRequest({ head, owner, testSite }) {
   return [
     `<!-- manual-test:request commit=${head} -->`,

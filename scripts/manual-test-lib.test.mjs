@@ -5,6 +5,7 @@ import {
   formatReminder,
   formatRequest,
   parseResult,
+  strictest,
 } from "./manual-test-lib.mjs";
 
 const head = "a".repeat(40);
@@ -122,6 +123,17 @@ describe("decide", () => {
     const long = says(`/tested pass ${"x".repeat(500)}`);
     const { description } = run([request(), long]).status;
     expect(description.length).toBeLessThanOrEqual(140);
+  });
+});
+
+describe("strictest", () => {
+  it("never lets one pull request cover up another", () => {
+    const pick = (...states) =>
+      strictest(states.map((each) => ({ state: each }))).state;
+    expect(pick("success")).toBe("success");
+    expect(pick("success", "pending", "success")).toBe("pending");
+    expect(pick("pending", "failure")).toBe("failure");
+    expect(pick("failure", "error", "success")).toBe("error");
   });
 });
 

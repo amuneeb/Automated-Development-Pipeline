@@ -53,7 +53,7 @@ Require a pull request, the `checks` status, an up-to-date branch, and one appro
 
 Once `manual-test.yml` is on `main`, run it by hand, then require the `Manual test` status too. Requiring it earlier would block every pull request.
 
-Only the owner can take `needs-manual-test` off again. If someone else removes it, the test is still needed until the owner adds the label and removes it.
+The pipeline copies `needs-manual-test` from an issue to its pull request. Only the owner can call off a test: remove the label from the issue first, then from the pull request. If anyone else removes it, the pipeline puts it back.
 
 ## 6. Prove it
 

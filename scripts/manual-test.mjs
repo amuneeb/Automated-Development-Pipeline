@@ -7,6 +7,8 @@ import {
   decide,
   formatReminder,
   formatRequest,
+  LABEL,
+  strictest,
   testOf,
 } from "./manual-test-lib.mjs";
 
@@ -82,19 +84,22 @@ function setStatus(head, { state, description }) {
   );
 }
 
+/** Posts what a pull request needs, and returns the status it should have. */
 function update({ number, headRefOid: head, ...pull }) {
-  // An issue's label counts too, because Codex does not copy it to its pull request.
-  const needed = [pull, ...pull.closingIssuesReferences.nodes].some(
-    ({ labels, timelineItems }) =>
-      asksForTest({
-        labels: labels.nodes.map((label) => label.name),
-        removals: timelineItems.nodes.map(({ actor, label }) => ({
-          actor: actor?.login,
-          label: label?.name,
-        })),
-        owner,
-      }),
+  const [onPull, ...onIssues] = [
+    pull,
+    ...pull.closingIssuesReferences.nodes,
+  ].map(({ labels, timelineItems }) =>
+    asksForTest({
+      labels: labels.nodes.map((label) => label.name),
+      removals: timelineItems.nodes.map(({ actor, label }) => ({
+        actor: actor?.login,
+        label: label?.name,
+      })),
+      owner,
+    }),
   );
+  const needed = onPull || onIssues.includes(true);
   const comments = needed ? getComments(number) : [];
   const { status, post } = decide({
     needed,
@@ -103,38 +108,51 @@ function update({ number, headRefOid: head, ...pull }) {
     ...{ comments, head, owner },
   });
   console.log(`Pull request ${number}:`, status, post ?? "");
-  if (env.DRY_RUN) return;
-  // The status comes first, so a failed comment cannot leave an old one in place.
-  setStatus(head, status);
-  if (!post) return;
-  const body =
-    post === "request"
-      ? formatRequest({ head, owner, testSite: env.TEST_SITE })
-      : formatReminder({
-          owner,
-          request: testOf({ comments, head, owner }).request,
-        });
-  gh("pr", "comment", String(number), "--body", body);
-}
-
-/** An earlier "Not needed" must not stay when the answer is unknown. */
-function block(head) {
-  if (env.DRY_RUN) return;
-  const description = "Could not be checked; the next run tries again";
-  try {
-    setStatus(head, { state: "error", description });
-  } catch (error) {
-    console.error(error);
+  if (env.DRY_RUN) return status;
+  // Kept on the pull request, so that unlinking the issue does not skip the test.
+  if (needed && !pull.labels.nodes.some((label) => label.name === LABEL)) {
+    gh(
+      "api",
+      `repos/${repo}/issues/${number}/labels`,
+      "-f",
+      `labels[]=${LABEL}`,
+    );
   }
+  if (post) {
+    const body =
+      post === "request"
+        ? formatRequest({ head, owner, testSite: env.TEST_SITE })
+        : formatReminder({
+            owner,
+            request: testOf({ comments, head, owner }).request,
+          });
+    gh("pr", "comment", String(number), "--body", body);
+  }
+  return status;
 }
 
-for (const pull of getPulls()) {
+const open = getPulls();
+for (const head of new Set(open.map(({ headRefOid }) => headRefOid))) {
+  const pulls = open.filter(({ headRefOid }) => headRefOid === head);
+  const statuses = pulls.map((pull) => {
+    try {
+      return update(pull);
+    } catch (error) {
+      // One pull request's problem must not hold up the others, but an earlier
+      // "Not needed" must not stay when the answer is unknown.
+      console.error(`Pull request ${pull.number}:`, error);
+      process.exitCode = 1;
+      return {
+        state: "error",
+        description: "Could not be checked; the next run tries again",
+      };
+    }
+  });
+  if (env.DRY_RUN) continue;
   try {
-    update(pull);
+    setStatus(head, strictest(statuses));
   } catch (error) {
-    // One pull request's problem must not hold up the others.
-    console.error(`Pull request ${pull.number}:`, error);
+    console.error(`Commit ${head}:`, error);
     process.exitCode = 1;
-    block(pull.headRefOid);
   }
 }
