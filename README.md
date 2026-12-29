@@ -1,4 +1,6 @@
-# Automated Development Pipeline
+# Software Factory
+
+One AI builds, the other checks, you sign off.
 
 Takes an issue to a live release with AI doing the work and a person making the decisions. It runs on GitHub Actions, inside each project that uses it.
 

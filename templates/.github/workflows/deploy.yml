@@ -38,7 +38,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
-    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/deploy-github-pages.yml@PIPELINE_COMMIT # PIPELINE_VERSION
+    uses: amuneeb/software-factory/.github/workflows/deploy-github-pages.yml@PIPELINE_COMMIT # PIPELINE_VERSION
     with:
       site-url: SITE_URL
       commit: ${{ inputs.commit || '' }}

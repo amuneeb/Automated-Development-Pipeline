@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   monitor:
-    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/monitor.yml@PIPELINE_COMMIT # PIPELINE_VERSION
+    uses: amuneeb/software-factory/.github/workflows/monitor.yml@PIPELINE_COMMIT # PIPELINE_VERSION
     with:
       site-url: SITE_URL
       drill: ${{ inputs.drill || false }}

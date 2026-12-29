@@ -62,3 +62,7 @@ The pipeline copies `needs-manual-test` from an issue to its pull request. Only 
 - Add `needs-manual-test` to a pull request, and confirm it cannot merge until you comment `/tested pass` and who tested it.
 - Run the deploy workflow with `drill`, and confirm the previous version comes back.
 - Run the monitor with `drill`, and confirm an issue opens, then closes after a normal run.
+
+## If this repository is ever renamed
+
+GitHub does not redirect workflow calls to the new address, so every connected project stops building and releasing until its workflows use it. Open a pull request with the new address in each project first, rename, then merge those pull requests straight away.
