@@ -52,6 +52,16 @@ async function firstFile(files) {
 export async function serveFolder(folder) {
   const server = createServer(async (request, response) => {
     const found = await firstFile(candidates(folder, request.url));
+    const { pathname, search } = new URL(request.url, "http://localhost");
+    // Without the slash, the page's relative links would point elsewhere.
+    if (
+      found?.file.endsWith(`${sep}index.html`) &&
+      !/(\/|\.html)$/.test(pathname)
+    ) {
+      const location = `/${pathname.replace(/^\/+/, "")}/${search}`;
+      response.writeHead(301, { location }).end();
+      return;
+    }
     const answer = found ?? (await firstFile([resolve(folder, "404.html")]));
     response.writeHead(found ? 200 : 404, {
       "content-type":

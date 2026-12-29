@@ -34,6 +34,10 @@ async function open(options = {}) {
       return route.abort();
     },
   );
+  await context.routeWebSocket(/.*/, (socket) => {
+    console.log(`Blocked live connection: ${socket.url()}`);
+    return socket.close();
+  });
   const page = await context.newPage();
   page.on("pageerror", (error) => console.log(`Page error: ${error.message}`));
   return page;

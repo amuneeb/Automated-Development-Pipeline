@@ -130,6 +130,11 @@ describe("the private copy of the site", () => {
     };
     expect(await get("/about/")).toEqual([200, "About"]);
     expect(await get("/about")).toEqual([200, "About"]);
+    const moved = await fetch(`${url}/about?a=1`, { redirect: "manual" });
+    expect([moved.status, moved.headers.get("location")]).toEqual([
+      301,
+      "/about/?a=1",
+    ]);
     expect(await get("/none")).toEqual([404, "Missing"]);
     stop();
   });
