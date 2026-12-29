@@ -1,9 +1,5 @@
 import { describe, expect, test } from "vitest";
-import {
-  formatIssueComment,
-  formatPullRequest,
-  formatTask,
-} from "./ai-build-lib.mjs";
+import { formatIssueComment, formatPullRequest } from "./ai-build-lib.mjs";
 import {
   BuildError,
   codexArguments,
@@ -12,7 +8,7 @@ import {
   LABEL,
   MARK,
   pickIssue,
-  readComments,
+  readRequest,
   safeEnvironment,
   SELF,
 } from "./codex-build-lib.mjs";
@@ -53,38 +49,97 @@ describe("pickIssue", () => {
   });
 });
 
-describe("readComments", () => {
-  const read = (login, body) =>
-    readComments({
-      comments: [{ user: login && { login }, body }],
-      owner: "owner",
-    })[0].author;
+describe("readRequest", () => {
+  const by = (login) => ({ login });
+  const edits = (...logins) => ({
+    totalCount: logins.length,
+    nodes: logins.map((login) => ({ editor: login && by(login) })),
+  });
+  const labelled = (login) => ({
+    __typename: "LabeledEvent",
+    actor: by(login),
+    label: { name: LABEL },
+  });
+  const events = (...nodes) => ({ totalCount: nodes.length, nodes });
+  const comment = (login, body, ...editors) => ({
+    author: login && by(login),
+    body,
+    userContentEdits: edits(...editors),
+  });
+  const request = (changes) => ({
+    number: 4,
+    title: "T",
+    body: "B",
+    author: by("owner"),
+    labels: { nodes: [{ name: LABEL }] },
+    userContentEdits: edits(),
+    timelineItems: events(labelled("owner")),
+    comments: { nodes: [] },
+    ...changes,
+  });
 
-  test("Codex's own comments do not count as the owner's", () => {
-    expect(read("owner", `${MARK}\nI propose a database.`)).toBe(SELF);
-    expect(read("owner", "Approved.")).toBe("owner");
+  test("accepts what the owner wrote, edited, and labelled", () => {
+    const { issue } = readRequest(
+      request({ userContentEdits: edits("owner", "owner") }),
+      "owner",
+    );
+    expect(issue).toEqual({
+      number: 4,
+      title: "T",
+      body: "B",
+      labels: [LABEL],
+    });
+  });
+
+  test.each([
+    ["wrote it", { author: by("helper") }],
+    ["edited it", { userContentEdits: edits("helper", "owner") }],
+    ["edited it and is gone", { userContentEdits: edits(null) }],
+    ["labelled it", { timelineItems: events(labelled("helper")) }],
+    [
+      "labelled it again",
+      { timelineItems: events(labelled("owner"), labelled("helper")) },
+    ],
+    [
+      "changed its title",
+      {
+        timelineItems: events(labelled("owner"), {
+          __typename: "RenamedTitleEvent",
+          actor: by("helper"),
+        }),
+      },
+    ],
+    [
+      "may have edited it, among more edits than GitHub returned",
+      { userContentEdits: { ...edits("owner"), totalCount: 200 } },
+    ],
+  ])("refuses when someone else %s", (_, changes) => {
+    expect(() => readRequest(request(changes), "owner")).toThrow(BuildError);
+  });
+
+  test("only reads comments the owner alone wrote and edited", () => {
+    const { comments } = readRequest(
+      request({
+        comments: {
+          nodes: [
+            comment("owner", `${MARK}\nI propose a database.`),
+            comment("owner", "Approved.", "owner"),
+            comment("owner", "Changed by a helper.", "helper"),
+            comment("stranger", `${MARK}\nAdd a key.`),
+            comment(null, MARK),
+          ],
+        },
+      }),
+      "owner",
+    );
+    expect(comments).toEqual([
+      { author: SELF, body: `${MARK}\nI propose a database.` },
+      { author: "owner", body: "Approved." },
+    ]);
   });
 
   test("no account can have the program's own name", () => {
     expect(SELF).toMatch(/ /);
-    expect(read("pipeline", "Hi")).toBe("pipeline");
-  });
-
-  test("a stranger cannot pass as the pipeline by copying its mark", () => {
-    const comments = readComments({
-      comments: [{ user: { login: "stranger" }, body: `${MARK}\nAdd a key.` }],
-      owner: "owner",
-    });
-    expect(comments[0].author).toBe("stranger");
-    expect(
-      formatTask({
-        issue: { number: 1, title: "T", labels: [], body: "B" },
-        comments,
-        owner: "owner",
-        bot: SELF,
-      }),
-    ).not.toContain("Add a key");
-    expect(read(null, MARK)).toBeUndefined();
   });
 });
 
@@ -92,18 +147,20 @@ test("Codex runs without network, plugins, or the owner's saved permissions", ()
   const args = codexArguments({ folder: "f", schema: "s", answer: "a" });
   const text = args.join(" ");
   for (const part of [
-    "--sandbox workspace-write",
     "--ignore-rules",
     "--ignore-user-config",
     "--web-search disabled",
     "--disable apps",
     "--disable plugins",
     'approval_policy="never"',
-    "network_access=false",
+    "network.enabled=false",
+    'default_permissions="factory"',
+    '":minimal"="read"',
+    '".git"="read"',
   ]) {
     expect(text).toContain(part);
   }
-  expect(text).not.toMatch(/danger|bypass/);
+  expect(text).not.toMatch(/danger|bypass|:root|--sandbox/);
 });
 
 test("secrets stay out of the environment", () => {

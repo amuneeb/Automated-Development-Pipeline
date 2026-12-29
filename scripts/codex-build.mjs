@@ -30,7 +30,8 @@ import {
   LABEL,
   MARK,
   pickIssue,
-  readComments,
+  readRequest,
+  REQUEST_QUERY,
   safeEnvironment,
   SELF,
 } from "./codex-build-lib.mjs";
@@ -49,13 +50,14 @@ if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? "")) {
 }
 const owner = repo.split("/")[0];
 
-// Not in the temporary folder, because Codex can write there.
+// Codex can only reach the project and temporary folders in here.
 const home = join(
   process.env.LOCALAPPDATA ?? join(homedir(), ".local", "share"),
   "software-factory",
   repo.replace("/", "_"),
 );
 const folder = join(home, "project");
+const temporary = join(home, "temporary");
 const lock = join(home, "running");
 
 const safeEnv = safeEnvironment(process.env);
@@ -122,9 +124,25 @@ function takeLock() {
   }
 }
 
+/** The owner's request, read in one go so nobody can change it after the check. */
+function getRequest(number) {
+  const [, name] = repo.split("/");
+  const { data } = JSON.parse(
+    gh(
+      ...["api", "graphql", "-f", `query=${REQUEST_QUERY}`],
+      ...["-f", `owner=${owner}`, "-f", `name=${name}`],
+      ...["-F", `number=${number}`],
+    ),
+  );
+  return readRequest(data.repository.issue, owner);
+}
+
 /** Has Codex do the work in a new copy of the project. Returns its answer. */
-function build(issue) {
-  rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
+function build(request) {
+  for (const path of [folder, temporary]) {
+    rmSync(path, { recursive: true, force: true, maxRetries: 5 });
+  }
+  mkdirSync(temporary);
   remoteGit("clone", "--quiet", "--branch", "main", REMOTE, folder);
   execSync("npm ci --no-audit --no-fund", {
     ...options,
@@ -136,17 +154,7 @@ function build(issue) {
   mkdirSync(join(folder, ".pipeline"));
   writeFileSync(
     join(folder, ".pipeline", "issue.md"),
-    formatTask({
-      issue: { ...issue, labels: issue.labels.map(({ name }) => name) },
-      comments: readComments({
-        comments: getAll(
-          `repos/${repo}/issues/${issue.number}/comments?per_page=100`,
-        ),
-        owner,
-      }),
-      owner,
-      bot: SELF,
-    }),
+    formatTask({ ...request, owner, bot: SELF }),
   );
 
   const prompts = new URL("../prompts/", import.meta.url);
@@ -162,7 +170,14 @@ function build(issue) {
       }),
       {
         ...options,
-        env: safeEnv,
+        env: {
+          ...safeEnv,
+          TEMP: temporary,
+          TMP: temporary,
+          TMPDIR: temporary,
+          // Codex cannot read the owner's own Git settings, and Git stops without them.
+          GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null",
+        },
         timeout: BUILD_LIMIT,
         input: [
           readFileSync(new URL("build.md", prompts), "utf8"),
@@ -272,7 +287,7 @@ function main() {
     }
   }
   try {
-    const result = build(issue);
+    const result = build(getRequest(issue.number));
     console.log(`Codex answered: ${result.outcome}`);
     if (result.outcome === "built") publish(issue, result);
     else askOwner(issue.number, result);
