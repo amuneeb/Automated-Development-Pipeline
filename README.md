@@ -4,8 +4,6 @@ One AI builds, the other checks, you sign off.
 
 Takes an issue to a live release with AI doing the work and a person making the decisions. It runs on GitHub Actions, inside each project that uses it.
 
-The repository keeps its original name, `Automated-Development-Pipeline`, because projects call its workflows by that address.
-
 1. **Ask:** the owner writes an issue and adds the `build` label.
 2. **Build:** Claude Code writes the change and a bot opens a pull request. The owner can also have Codex build it.
 3. **Check:** the project's own tests run.

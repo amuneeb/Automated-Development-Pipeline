@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   ai-build:
-    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/ai-build.yml@PIPELINE_COMMIT # PIPELINE_VERSION
+    uses: amuneeb/software-factory/.github/workflows/ai-build.yml@PIPELINE_COMMIT # PIPELINE_VERSION
     # The values are in the "ai-builder" environment, not here.
     secrets:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

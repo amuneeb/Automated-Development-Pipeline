@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   ai-review:
-    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/ai-review.yml@PIPELINE_COMMIT # PIPELINE_VERSION
+    uses: amuneeb/software-factory/.github/workflows/ai-review.yml@PIPELINE_COMMIT # PIPELINE_VERSION
     with:
       pr: ${{ inputs.pr || '' }}
     # The values are in the "ai-builder" environment, not here.

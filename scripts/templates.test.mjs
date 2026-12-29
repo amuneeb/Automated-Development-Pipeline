@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-const SHARED = "amuneeb/Automated-Development-Pipeline/.github/workflows/";
+const SHARED = "amuneeb/software-factory/.github/workflows/";
 const RANK = { none: 0, read: 1, write: 2 };
 const load = (path) =>
   parse(readFileSync(new URL(`../${path}`, import.meta.url), "utf8"));

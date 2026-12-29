@@ -16,4 +16,4 @@ concurrency:
 
 jobs:
   sensitive-files:
-    uses: amuneeb/Automated-Development-Pipeline/.github/workflows/sensitive-files.yml@PIPELINE_COMMIT # PIPELINE_VERSION
+    uses: amuneeb/software-factory/.github/workflows/sensitive-files.yml@PIPELINE_COMMIT # PIPELINE_VERSION
