@@ -5,7 +5,6 @@
 import { lstatSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright";
 import { serveFolder } from "./serve-folder.mjs";
 
 const TIME_LIMIT = 120_000;
@@ -20,6 +19,8 @@ if (!/^[\w-]+\.mjs$/.test(name) || !lstatSync(name).isFile()) {
   process.exit(1);
 }
 
+// Loaded only now, because it is slow and a refused script does not need it.
+const { chromium } = await import("playwright");
 const { url, stop } = await serveFolder("site");
 const browser = await chromium.launch({
   channel: process.env.PLAYWRIGHT_CHANNEL,
