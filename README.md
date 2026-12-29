@@ -8,10 +8,11 @@ Takes an issue to a live release with AI doing the work and a person making the 
 2. **Build:** Claude Code writes the change and a bot opens a pull request. The owner can also have Codex build it.
 3. **Check:** the project's own tests run.
 4. **Review:** the AI that did not write the change reviews it. The owner can comment `/fix` to have Claude correct its own pull request, twice at most.
-5. **Test by hand, when needed:** a change labelled `needs-manual-test` cannot merge until the owner records that a person tested it. A new commit needs a new test.
-6. **Approve:** only the owner merges.
-7. **Release:** the merge goes live and the live site is tested. If those tests fail, the previous version is put back.
-8. **Watch:** the site is checked after every release and on a schedule. A problem opens an issue. The schedule asks for every half hour, but GitHub often delays or skips scheduled runs, so expect hours between checks. For quick outage alerts, use an uptime service as well.
+5. **Test:** Claude uses a private copy of the site in a real browser, tries everything the issue asked for, and reports what passed and failed, with screenshots. It never sees how the change was built.
+6. **Test by hand, when needed:** a change labelled `needs-manual-test` cannot merge until the owner records that a person tested it. A new commit needs a new test.
+7. **Approve:** only the owner merges.
+8. **Release:** the merge goes live and the live site is tested. If those tests fail, the previous version is put back.
+9. **Watch:** the site is checked after every release and on a schedule. A problem opens an issue. The schedule asks for every half hour, but GitHub often delays or skips scheduled runs, so expect hours between checks. For quick outage alerts, use an uptime service as well.
 
 ## Safety
 
