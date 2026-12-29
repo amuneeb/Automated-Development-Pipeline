@@ -32,12 +32,12 @@ import {
   pickIssue,
   readComments,
   safeEnvironment,
+  SELF,
 } from "./codex-build-lib.mjs";
 
 const MINUTE = 60_000;
 const BUILD_LIMIT = 60 * MINUTE;
 const SETUP_LIMIT = 15 * MINUTE;
-const BOT = "pipeline";
 
 const { positionals, values } = parseArgs({
   allowPositionals: true,
@@ -138,12 +138,14 @@ function build(issue) {
     join(folder, ".pipeline", "issue.md"),
     formatTask({
       issue: { ...issue, labels: issue.labels.map(({ name }) => name) },
-      comments: readComments(
-        getAll(`repos/${repo}/issues/${issue.number}/comments?per_page=100`),
-        BOT,
-      ),
+      comments: readComments({
+        comments: getAll(
+          `repos/${repo}/issues/${issue.number}/comments?per_page=100`,
+        ),
+        owner,
+      }),
       owner,
-      bot: BOT,
+      bot: SELF,
     }),
   );
 

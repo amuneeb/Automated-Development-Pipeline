@@ -5,6 +5,9 @@ export const LABEL = "build:codex";
 /** Marks this program's comments. It posts as the owner, but they are not the owner's words. */
 export const MARK = "<!-- pipeline:codex-build -->";
 
+/** This program, as the author of a comment. No GitHub account can have a name with a space. */
+export const SELF = "this program";
+
 export const codexBranch = (issue) => `codex/issue-${issue}`;
 
 /** The oldest request that is ready to build, or undefined. */
@@ -23,10 +26,14 @@ export function pickIssue({ issues, owner, openBranches, only }) {
     .sort((a, b) => a.number - b.number)[0];
 }
 
-/** Comments with their real author, so Codex's own proposal never reads as the owner's approval. */
-export const readComments = (comments, bot) =>
+/**
+ * Comments with their real author, so Codex's own proposal never reads as the owner's
+ * approval. Anyone can type the mark, so it only counts in a comment by the owner.
+ */
+export const readComments = ({ comments, owner }) =>
   comments.map(({ user, body }) => ({
-    author: body?.startsWith(MARK) ? bot : user?.login,
+    author:
+      user?.login === owner && body?.startsWith(MARK) ? SELF : user?.login,
     body: body ?? "",
   }));
 
