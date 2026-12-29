@@ -24,15 +24,18 @@ const handled = (comments, bot, pattern) =>
 export const countRounds = (comments, bot) =>
   handled(comments, bot, ROUND).length;
 
-/**
- * Whether Codex has finished every review of this commit that it was asked for.
- * Codex keeps this in one comment, which it edits.
- */
-export function codexIsDone(comments, head) {
-  const body = comments.findLast(
+/** The comment where Codex's GitHub connection keeps the state of its reviews. */
+const codexComment = (comments) =>
+  comments.findLast(
     ({ author, body }) =>
       author === CODEX && body.includes("<!-- codex-review-state:v1 "),
   )?.body;
+
+/**
+ * Whether Codex has finished every review of this commit that it was asked for.
+ */
+export function codexIsDone(comments, head) {
+  const body = codexComment(comments);
   let state;
   try {
     state = JSON.parse(/<!-- codex-review-state:v1 (\{.*\}) -->/.exec(body)[1]);
@@ -94,7 +97,10 @@ export function decideLoop({
   }
   if (!checks) return wait("the checks are not done");
   const review = ownReview(comments, head);
-  if (!review && !codexIsDone(comments, head)) {
+  // The pipeline's own review only starts when the checks have passed. Codex's GitHub
+  // reviews start anyway, and announce themselves in a comment within seconds.
+  const noReviewComes = !checks.passed && !codexComment(comments);
+  if (!review && !noReviewComes && !codexIsDone(comments, head)) {
     return wait("Codex is not done");
   }
   // The AI test only starts when the checks have passed.

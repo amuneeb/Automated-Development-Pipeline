@@ -88,6 +88,15 @@ describe("decideLoop", () => {
     expect(reasons.join(" ")).toMatch(reason);
     expect(round).toBe(1);
   });
+  it("fixes failed checks in projects where no review comes then", () => {
+    const failed = {
+      checks: { passed: false, failedSteps: [] },
+      aiTest: undefined,
+    };
+    expect(decide({ ...failed, comments: [] }).action).toBe("fix");
+    const running = [codexState(HEAD, "running")];
+    expect(decide({ ...failed, comments: running }).action).toBe("wait");
+  });
   it("accepts this repository's own AI review instead of Codex's", () => {
     const after = (verdict, change) =>
       decide({
