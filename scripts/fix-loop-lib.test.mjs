@@ -88,6 +88,23 @@ describe("decideLoop", () => {
     expect(reasons.join(" ")).toMatch(reason);
     expect(round).toBe(1);
   });
+  it("accepts this repository's own AI review instead of Codex's", () => {
+    const after = (verdict, change) =>
+      decide({
+        comments: [
+          {
+            author: "github-actions[bot]",
+            body: `<!-- ai-review commit=${HEAD} -->\n### AI review by Codex: ${verdict}`,
+            ...change,
+          },
+        ],
+      });
+    expect(after("changes needed").reasons).toEqual([
+      "The AI review found problems.",
+    ]);
+    expect(after("passed").action).toBe("nothing");
+    expect(after("changes needed", { author: "stranger" }).action).toBe("wait");
+  });
   it("reports everything in one fix", () => {
     const { reasons } = decide({
       threads: [thread(), thread({ badge: "P3" })],

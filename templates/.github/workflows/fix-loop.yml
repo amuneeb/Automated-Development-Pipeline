@@ -1,10 +1,10 @@
 name: Fix loop
 
-# When the checks, the AI test, or Codex finishes, sends any problems back to Claude.
+# When the checks, a review, or the AI test finishes, sends any problems back to Claude.
 # Codex edits its status comment when it is done. The daily run catches missed events.
 on:
   workflow_run:
-    workflows: [Checks, AI test]
+    workflows: [Checks, AI review, AI test]
     types: [completed]
   issue_comment:
     types: [created, edited]

@@ -46,6 +46,14 @@ export function codexIsDone(comments, head) {
   return done(code) && (!security?.commit_sha || done(security));
 }
 
+/** This repository's own AI review of the commit, in projects that use one. */
+const ownReview = (comments, head) =>
+  comments.findLast(
+    ({ author, body }) =>
+      author === "github-actions[bot]" &&
+      body.startsWith(`<!-- ai-review commit=${head} -->`),
+  )?.body;
+
 /** Codex marks its findings P0 (worst) to P3. An unmarked one counts as serious. */
 const isMinor = (body) => /!\[P3 Badge\]/.test(body);
 
@@ -85,7 +93,10 @@ export function decideLoop({
     return nothing("this commit was already dealt with");
   }
   if (!checks) return wait("the checks are not done");
-  if (!codexIsDone(comments, head)) return wait("Codex is not done");
+  const review = ownReview(comments, head);
+  if (!review && !codexIsDone(comments, head)) {
+    return wait("Codex is not done");
+  }
   // The AI test only starts when the checks have passed.
   if (checks.passed && usesAiTest && !aiTest) {
     return wait("the AI test is not done");
@@ -112,6 +123,9 @@ export function decideLoop({
     reasons.push(
       `Codex found ${fresh.length} ${fresh.length === 1 ? "problem" : "problems"}.`,
     );
+  }
+  if (/^### AI review by .*: changes needed$/m.test(review ?? "")) {
+    reasons.push("The AI review found problems.");
   }
   if (aiTest?.state === "failure") reasons.push("The AI test failed.");
   if (reasons.length === 0) return nothing("nothing needs a fix");
