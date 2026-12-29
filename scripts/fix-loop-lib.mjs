@@ -1,8 +1,6 @@
 // Decisions and wording for the automatic fix loop. No network access, so it can be tested.
 import { clean } from "./ai-review-lib.mjs";
-
-/** Automatic fixes for one pull request; after that the owner decides. */
-export const MAX_ROUNDS = 3;
+import { MAX_ROUNDS } from "./limits.mjs";
 
 export const CODEX = "chatgpt-codex-connector[bot]";
 

@@ -8,8 +8,8 @@ import {
   formatRound,
   formatStop,
   isAutomatic,
-  MAX_ROUNDS,
 } from "./fix-loop-lib.mjs";
+import { MAX_ROUNDS } from "./limits.mjs";
 
 const bot = "helper[bot]";
 const sha = (letter) => letter.repeat(40);

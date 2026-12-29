@@ -29,8 +29,11 @@ describe("decide", () => {
     expect(decide({ ...ready, draft: true }).action).toBe("skip");
     expect(decide({ ...ready, reviewed: [head] }).action).toBe("skip");
   });
-  it("hands over to the owner after three reviews, unless started by hand", () => {
-    const reviewed = [other(1), other(2), other(3)];
+  it("reviews every fix that is allowed, then hands over to the owner", () => {
+    // The first version, three automatic fixes, and two the owner asked for.
+    const earlier = [1, 2, 3, 4, 5].map(other);
+    expect(decide({ ...ready, reviewed: earlier }).action).toBe("review");
+    const reviewed = [...earlier, other(6)];
     expect(decide({ ...ready, reviewed }).action).toBe("limit");
     expect(decide({ ...ready, reviewed, manual: true }).action).toBe("review");
   });

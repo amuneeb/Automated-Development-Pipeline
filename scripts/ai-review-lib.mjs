@@ -1,7 +1,6 @@
 // Decisions and formatting for the AI review. No network access, so it can be tested.
 
-/** The first review plus two rounds of fixes; after that the owner decides. */
-export const MAX_REVIEWS = 3;
+import { MAX_REVIEWS } from "./limits.mjs";
 
 const BLOCKING = new Set(["critical", "major"]);
 const SEVERITIES = ["critical", "major", "minor"];

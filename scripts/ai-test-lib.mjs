@@ -1,10 +1,6 @@
 // Decisions and formatting for the AI test. No network access, so it can be tested.
-import { MAX_FIXES } from "./ai-build-lib.mjs";
 import { clean } from "./ai-review-lib.mjs";
-import { MAX_ROUNDS } from "./fix-loop-lib.mjs";
-
-/** The first test, and one after each fix; after that the owner decides. */
-export const MAX_TESTS = 1 + MAX_ROUNDS + MAX_FIXES;
+import { MAX_TESTS } from "./limits.mjs";
 
 const RESULTS = ["fail", "not_tested", "pass"];
 const LABELS = { fail: "FAIL", not_tested: "Not tested", pass: "Pass" };

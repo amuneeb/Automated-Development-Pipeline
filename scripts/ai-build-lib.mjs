@@ -1,6 +1,7 @@
 // Decisions and formatting for the AI builder. No network access, so it can be tested.
 import { clean } from "./ai-review-lib.mjs";
-import { CODEX, MAX_ROUNDS } from "./fix-loop-lib.mjs";
+import { CODEX } from "./fix-loop-lib.mjs";
+import { MAX_FIXES, MAX_ROUNDS } from "./limits.mjs";
 import { testOf } from "./manual-test-lib.mjs";
 
 /** Labels that start a build with Claude. */
@@ -12,9 +13,6 @@ const PROTECTED =
 
 /** Files that decide which packages are installed. */
 const PACKAGES = /(^|\/)(package(-lock)?\.json|\.npmrc)$/i;
-
-/** How many fixes the owner may ask for on one pull request. The loop has its own limit. */
-export const MAX_FIXES = 2;
 
 /** Marks the bot's comment after each fix the owner asked for, to count them. */
 const FIXED_MARK = "<!-- pipeline:fixed -->";
