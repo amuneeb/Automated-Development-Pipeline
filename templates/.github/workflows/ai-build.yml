@@ -1,6 +1,7 @@
 name: AI build
 
 # Add the "build" label to your issue, or comment "/fix" on the bot's pull request.
+# The fix loop does that by itself when a review or test finds a problem.
 on:
   issues:
     types: [labeled]
@@ -18,7 +19,8 @@ concurrency:
   group: >-
     ai-build-${{ github.event.issue.number }}-${{
     (contains(fromJSON('["build", "build:claude"]'), github.event.label.name) ||
-    (startsWith(github.event.comment.body, '/fix') && github.event.sender.login == github.repository_owner)) &&
+    (startsWith(github.event.comment.body, '/fix') && github.event.sender.login == github.repository_owner) ||
+    (startsWith(github.event.comment.body, '/fix <!-- pipeline:auto-fix commit=') && github.event.sender.type == 'Bot')) &&
     'build' || github.run_id }}
 
 jobs:

@@ -29,8 +29,10 @@ When you build:
 If `.pipeline/issue.md` starts with "Fix pull request", you are fixing work that is
 already in the files:
 
-- Do what the owner asks for now, and fix the open review comments. If one is wrong or
-  goes against the issue, leave it and say why in `message`.
+- Do what is asked for now, and fix the open review comments and failed tests. If one is
+  wrong or goes against the issue, leave it and say why in `message`.
+- Repeat each problem before you fix it, and fix its cause. If something fails only
+  sometimes, treat it as a real fault: never hide it with a wait or a retry in a test.
 - Change nothing else. The issue still applies, including its "Done when" list.
 - In your answer, describe only what this fix changed.
 
