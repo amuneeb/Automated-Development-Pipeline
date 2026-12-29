@@ -164,7 +164,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          allowed_bots: chatgpt-codex-connector
+          # The pipeline's own bot, whose pull requests start most tests, and Codex.
+          allowed_bots: chatgpt-codex-connector${{ vars.PIPELINE_APP_SLUG && format(',{0}', vars.PIPELINE_APP_SLUG) }}
           prompt: Follow the instructions in test-input/prompt.md.
           claude_args: |
             --model opus
