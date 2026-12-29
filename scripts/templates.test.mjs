@@ -38,7 +38,7 @@ function needs(name) {
 
 describe("templates", () => {
   it("call the shared workflows", () => {
-    expect(calls.length).toBe(7);
+    expect(calls.length).toBe(8);
   });
   it("wait only for workflows that exist", () => {
     const names = workflows.map(({ workflow }) => workflow.name);

@@ -10,11 +10,11 @@ import { fileURLToPath } from "node:url";
 import {
   decide,
   formatComment,
-  MAX_TESTS,
   parseResult,
   statusFor,
   testedCommits,
 } from "./ai-test-lib.mjs";
+import { MAX_TESTS } from "./limits.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;

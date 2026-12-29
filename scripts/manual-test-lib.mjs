@@ -107,7 +107,7 @@ export function formatRequest({ head, owner, testSite }) {
     "### Ready for a manual test",
     `@${owner} A person must test this before it can merge.`,
     [
-      "1. Wait for the AI review. A fix after the test means testing again.",
+      "1. Wait for the AI review and the AI test. A fix after the test means testing again.",
       `2. Send the tester ${testSite ? `${testSite} and ` : ""}the steps under "Manual test" in the description above. If Claude has updated this pull request since, use the steps in its latest comment.`,
       "3. Add a new comment with the result, in one of these forms:",
     ].join("\n"),

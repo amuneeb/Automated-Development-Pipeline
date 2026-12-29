@@ -3,7 +3,8 @@ name: AI build
 # When the owner adds the "build" or "build:claude" label to an issue they wrote,
 # Claude Code writes the change and the pipeline opens a pull request for it.
 # When the owner comments "/fix" and what to change on that pull request, Claude
-# updates it. "/fix" alone means the open review comments.
+# updates it. "/fix" alone means the open review comments. The fix loop asks the same
+# way, as the bot; the first job checks that it really is this pipeline's bot.
 #
 # Claude's job cannot write to GitHub: it only hands over a patch. A separate job
 # checks the patch and publishes it as the bot, without running any of its code.
@@ -35,13 +36,16 @@ permissions:
 jobs:
   prepare:
     if: >-
-      ${{ github.event.sender.login == github.repository_owner &&
-      ((github.event_name == 'issues' &&
+      ${{ (github.event_name == 'issues' &&
+      github.event.sender.login == github.repository_owner &&
       contains(fromJSON('["build", "build:claude"]'), github.event.label.name) &&
       github.event.issue.user.login == github.repository_owner) ||
       (github.event_name == 'issue_comment' && github.event.issue.pull_request &&
       startsWith(github.event.comment.body, '/fix') &&
-      github.event.comment.user.login == github.repository_owner)) }}
+      ((github.event.sender.login == github.repository_owner &&
+      github.event.comment.user.login == github.repository_owner) ||
+      (github.event.sender.type == 'Bot' &&
+      startsWith(github.event.comment.body, '/fix <!-- pipeline:auto-fix commit=')))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: ai-builder
@@ -140,6 +144,8 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
+          # The fix loop asks for fixes as the pipeline's bot.
+          allowed_bots: ${{ vars.PIPELINE_APP_SLUG }}
           # The action blocks npm and tests on any bot's pull request. A fix needs
           # them, and prepare only allows the pipeline's own pull requests.
           restrict_untrusted_prs: ${{ needs.prepare.outputs.head == '' }}

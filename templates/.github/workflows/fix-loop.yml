@@ -1,0 +1,39 @@
+name: Fix loop
+
+# When the checks, a review, or the AI test finishes, sends any problems back to Claude.
+# Codex edits its status comment when it is done. The daily run catches missed events.
+on:
+  workflow_run:
+    workflows: [Checks, AI review, AI test]
+    types: [completed]
+  issue_comment:
+    types: [created, edited]
+  schedule:
+    - cron: "41 14 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  checks: read
+  contents: read
+  issues: read
+  pull-requests: read
+  statuses: read
+
+concurrency:
+  # One at a time, so that no problem is sent twice. Other comments get their own
+  # group, so they cannot push a waiting run out.
+  group: >-
+    fix-loop-${{ github.event_name == 'issue_comment' &&
+    !(github.event.issue.pull_request && github.event.comment.user.login == 'chatgpt-codex-connector[bot]') &&
+    github.run_id || 'all' }}
+
+jobs:
+  fix-loop:
+    if: >-
+      ${{ github.event_name != 'issue_comment' ||
+      (github.event.issue.pull_request && github.event.comment.user.login == 'chatgpt-codex-connector[bot]') }}
+    uses: amuneeb/software-factory/.github/workflows/fix-loop.yml@PIPELINE_COMMIT # PIPELINE_VERSION
+    # The value is in the "ai-builder" environment, not here.
+    secrets:
+      PIPELINE_APP_PRIVATE_KEY: ${{ secrets.PIPELINE_APP_PRIVATE_KEY }}

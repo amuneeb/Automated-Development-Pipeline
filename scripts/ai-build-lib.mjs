@@ -1,5 +1,7 @@
 // Decisions and formatting for the AI builder. No network access, so it can be tested.
 import { clean } from "./ai-review-lib.mjs";
+import { CODEX } from "./fix-loop-lib.mjs";
+import { MAX_FIXES, MAX_ROUNDS } from "./limits.mjs";
 import { testOf } from "./manual-test-lib.mjs";
 
 /** Labels that start a build with Claude. */
@@ -12,13 +14,9 @@ const PROTECTED =
 /** Files that decide which packages are installed. */
 const PACKAGES = /(^|\/)(package(-lock)?\.json|\.npmrc)$/i;
 
-/** How many times Claude may fix one pull request. */
-export const MAX_FIXES = 2;
-
-/** Marks the bot's comment after each fix, so that fixes can be counted. */
+/** Marks the bot's comment after each fix the owner asked for, to count them. */
 const FIXED_MARK = "<!-- pipeline:fixed -->";
-
-const CODEX = "chatgpt-codex-connector[bot]";
+const AUTO_FIXED_MARK = "<!-- pipeline:fixed-automatically -->";
 
 const OUTCOMES = ["built", "question", "proposal"];
 const TEXT_FIELDS = ["title", "message", "manual_test", "risks"];
@@ -55,7 +53,7 @@ export function decideBuild({ ready, ownIssue, issueOpen, openPullRequest }) {
 /**
  * What a fix should deal with: review threads that are neither resolved nor
  * outdated, with the owner's and Codex's comments, and this repository's own AI
- * review and manual test of the current commit, if they asked for changes.
+ * review, AI test, and manual test of the current commit, if they found problems.
  */
 export function openFindings({ threads, comments, head, owner }) {
   const fromThreads = threads
@@ -82,12 +80,20 @@ export function openFindings({ threads, comments, head, owner }) {
         /^### AI review by .*: changes needed$/m.test(body),
     )
     .map(({ author, body }) => ({ author, path: "AI review", body }));
+  const aiTest = comments.findLast(
+    ({ author, body }) =>
+      author === "github-actions[bot]" &&
+      body.startsWith(`<!-- ai-test commit=${head} -->`),
+  );
+  const fromAiTest = /^### AI test by .*: failed$/m.test(aiTest?.body ?? "")
+    ? [{ ...aiTest, path: "AI test" }]
+    : [];
   const { answer } = testOf({ comments, head, owner });
   const fromTest =
     answer?.outcome === "fail"
       ? [{ author: owner, path: "Manual test", body: answer.body }]
       : [];
-  return [...fromThreads, ...fromReviews, ...fromTest];
+  return [...fromThreads, ...fromReviews, ...fromAiTest, ...fromTest];
 }
 
 export const countFixes = (comments, bot) =>
@@ -102,6 +108,8 @@ export function decideFix({
   bot,
   files,
   fixes,
+  rounds,
+  automatic,
   request,
   findings,
 }) {
@@ -120,9 +128,13 @@ export function decideFix({
       "This pull request changes which packages are installed, so Claude cannot fix it here.",
     );
   }
-  if (fixes >= MAX_FIXES) {
+  // The comment asking for this round is already counted.
+  if (automatic && rounds > MAX_ROUNDS) {
+    return refuse(`The pipeline stops after ${MAX_ROUNDS} automatic fixes.`);
+  }
+  if (!automatic && fixes >= MAX_FIXES) {
     return refuse(
-      `Claude has already fixed this pull request ${MAX_FIXES} times. Merge it, change it by hand, or close it and make the issue clearer before building again.`,
+      `Claude has already fixed this pull request ${MAX_FIXES} times at your request. Merge it, change it by hand, or close it and make the issue clearer before building again.`,
     );
   }
   if (!request && findings.length === 0) {
@@ -150,11 +162,18 @@ export function formatTask({ issue, comments, owner, bot }) {
 }
 
 /** What Claude reads for a fix: the request, the open review comments, and the issue. */
-export function formatFixTask({ pull, base, request, findings, ...task }) {
+export function formatFixTask({
+  pull,
+  base,
+  request,
+  automatic,
+  findings,
+  ...task
+}) {
   return [
     `# Fix pull request ${pull.number}: ${pull.title}`,
     `The files already have this pull request's changes. \`git diff ${base}\` shows them.`,
-    "## What the owner asks for now",
+    `## What the ${automatic ? "pipeline" : "owner"} asks for now`,
     request || "Fix the review comments below.",
     "## Open review comments",
     findings
@@ -209,10 +228,16 @@ export function formatPullRequest({ result, issue }) {
 }
 
 /** The bot's comment on a pull request after a fix, or when there was none. */
-export function formatFixComment({ result, outcome, message, runUrl }) {
+export function formatFixComment({
+  result,
+  outcome,
+  message,
+  automatic,
+  runUrl,
+}) {
   if (outcome === "built") {
     return [
-      FIXED_MARK,
+      automatic ? AUTO_FIXED_MARK : FIXED_MARK,
       "### Claude updated this pull request",
       clean(result.message),
       "**How it was checked**",

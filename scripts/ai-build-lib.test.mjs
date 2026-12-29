@@ -200,6 +200,23 @@ describe("openFindings", () => {
   });
 });
 
+describe("openFindings and the AI test", () => {
+  const head = "a".repeat(40);
+  const report = (verdict, change) => ({
+    author: "github-actions[bot]",
+    body: `<!-- ai-test commit=${head} -->\n### AI test by Claude: ${verdict}\n- **FAIL**: Link`,
+    ...change,
+  });
+  const find = (...comments) =>
+    openFindings({ threads: [], comments, head, owner: "owner" });
+  it("adds the latest test of the current commit if it failed", () => {
+    expect(find(report("failed"))).toMatchObject([{ path: "AI test" }]);
+    expect(find(report("failed"), report("passed"))).toEqual([]);
+    expect(find(report("unproven"))).toEqual([]);
+    expect(find(report("failed", { author: "stranger" }))).toEqual([]);
+  });
+});
+
 describe("decideFix", () => {
   const ready = {
     pull: {
@@ -220,6 +237,11 @@ describe("decideFix", () => {
       decideFix({ ...ready, request: "", findings: [{ author: codex }] }).build,
     ).toBe(true);
   });
+  it("counts the loop's fixes and the owner's separately", () => {
+    const loop = { ...ready, automatic: true, rounds: 3, fixes: 2 };
+    expect(decideFix(loop).build).toBe(true);
+    expect(decideFix({ ...ready, rounds: 3, fixes: 1 }).build).toBe(true);
+  });
   it("refuses everything else, with a reason", () => {
     const { pull } = ready;
     for (const change of [
@@ -230,6 +252,7 @@ describe("decideFix", () => {
       { files: ["package-lock.json"] },
       { files: ["app/package.json"] },
       { fixes: 2 },
+      { automatic: true, rounds: 4 },
       { request: "" },
     ]) {
       const { build, reason } = decideFix({ ...ready, ...change });
@@ -275,6 +298,13 @@ describe("formatFixComment", () => {
       { author: "stranger", body },
     ];
     expect(countFixes(comments, "helper[bot]")).toBe(1);
+    const automatic = formatFixComment({
+      ...{ outcome: "built", result, runUrl },
+      automatic: true,
+    });
+    expect(
+      countFixes([{ author: "helper[bot]", body: automatic }], "helper[bot]"),
+    ).toBe(0);
   });
   it("cannot be marked as finished by Claude's own text", () => {
     const body = formatFixComment({

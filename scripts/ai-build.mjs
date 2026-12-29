@@ -25,6 +25,8 @@ import {
   parseResult,
   protectedFiles,
 } from "./ai-build-lib.mjs";
+import { countRounds, isAutomatic } from "./fix-loop-lib.mjs";
+import { getThreads } from "./review-threads.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;
@@ -58,34 +60,9 @@ const getComments = (number) =>
     author: user?.login,
     body: body ?? "",
   }));
-const THREADS = `query ($owner: String!, $name: String!, $number: Int!) {
-  repository(owner: $owner, name: $name) {
-    pullRequest(number: $number) {
-      reviewThreads(last: 100) {
-        nodes {
-          isResolved
-          isOutdated
-          path
-          line
-          comments(first: 50) {
-            nodes { body author { __typename login } }
-          }
-        }
-      }
-    }
-  }
-}`;
-
 function getFindings({ number, head }, comments) {
-  const { data } = JSON.parse(
-    gh(
-      ...["api", "graphql", "-f", `query=${THREADS}`],
-      ...["-f", `owner=${owner}`, "-f", `name=${repo.split("/")[1]}`],
-      ...["-F", `number=${number}`],
-    ),
-  );
   return openFindings({
-    threads: data.repository.pullRequest.reviewThreads.nodes,
+    threads: getThreads(gh, repo, number),
     comments,
     head: head.sha,
     owner,
@@ -101,6 +78,10 @@ const remoteGit = (...args) =>
   );
 const REMOTE = `https://github.com/${repo}.git`;
 
+/** Whether the fix loop asked for this fix, and not the owner. */
+const isAutomaticFix = ({ user, body }) =>
+  isAutomatic({ author: user.login, body }, bot);
+
 function openPullRequest(issue) {
   const head = `${owner}:${branchFor(issue)}`;
   return JSON.parse(gh("api", `repos/${repo}/pulls?state=open&head=${head}`))[0]
@@ -110,7 +91,11 @@ function openPullRequest(issue) {
 /** Decides whether to fix a pull request. "refusal" is for the owner to read. */
 function prepareFix({ issue: { number }, comment }) {
   const request = fixRequest(comment.body);
-  if (env.READY !== "true" || request === undefined) {
+  const automatic = isAutomaticFix(comment);
+  // The workflow lets any bot's "/fix" get this far, because it cannot tell which
+  // bot is the pipeline's.
+  const allowed = automatic || comment.user.login === owner;
+  if (env.READY !== "true" || request === undefined || !allowed) {
     return output({ build: false });
   }
   const pull = get(`pulls/${number}`);
@@ -124,6 +109,8 @@ function prepareFix({ issue: { number }, comment }) {
       ...(file.previous_filename ? [file.previous_filename] : []),
     ]),
     fixes: countFixes(comments, bot),
+    rounds: countRounds(comments, bot),
+    automatic,
     request,
     findings: getFindings(pull, comments),
   });
@@ -167,6 +154,7 @@ function fixTask({ issue: { number }, comment }) {
     pull,
     base: git("merge-base", env.GITHUB_SHA, env.HEAD_SHA).trim(),
     request: fixRequest(comment.body),
+    automatic: isAutomaticFix(comment),
     findings: getFindings(pull, comments),
     issue: withLabelNames(issue),
     comments: [...getComments(issue.number), ...comments],
@@ -308,6 +296,8 @@ function commentOnPull(number, comment) {
     gh("api", labels, "-f", "labels[]=needs-owner");
     return;
   }
+  // The loop never starts while the label is there, so the owner added it since then.
+  if (comment.automatic) return;
   try {
     gh("api", "--method", "DELETE", `${labels}/needs-owner`);
   } catch {
@@ -316,7 +306,8 @@ function commentOnPull(number, comment) {
 }
 
 /** Adds the fix to the pull request, or answers there. */
-function publishFix({ issue: { number } }) {
+function publishFix({ issue: { number }, comment }) {
+  const automatic = isAutomaticFix(comment);
   if (env.REFUSAL) {
     return commentOnPull(number, { outcome: "refused", message: env.REFUSAL });
   }
@@ -337,7 +328,7 @@ function publishFix({ issue: { number } }) {
     commitChanges(formatPullRequest({ result }).title);
     // Without --force, Git refuses if the branch moved in the meantime.
     remoteGit("push", REMOTE, `HEAD:refs/heads/${head.ref}`);
-    commentOnPull(number, { outcome: "built", result });
+    commentOnPull(number, { outcome: "built", result, automatic });
     requestReviews(number, "review", "security review");
   } catch (error) {
     commentOnPull(number, { outcome: "failed", message: error.message });

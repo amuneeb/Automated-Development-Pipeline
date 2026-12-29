@@ -11,12 +11,12 @@ import {
   decide,
   formatComment,
   isInstructions,
-  MAX_REVIEWS,
   parseReview,
   passes,
   reviewedCommits,
   reviewerFor,
 } from "./ai-review-lib.mjs";
+import { MAX_REVIEWS } from "./limits.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;

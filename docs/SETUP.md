@@ -10,7 +10,7 @@ Copy everything in `templates/` into the project, then:
 - Replace `SITE_URL` with the live address, without a slash at the end.
 - Change `checks.yml` and `AGENTS.md` to match the project's own commands.
 - If testers have a place to try a change before it goes live, give its address to `manual-test.yml` as the input `test-site`.
-- If the site is not built into `out`, or uses other commands, set `site-folder`, `setup-command`, and `build-command` in `ai-test.yml`. The AI test needs a site that builds to plain files. Leave `ai-test.yml` out of other projects.
+- If the site is not built into `out`, or uses other commands, set `site-folder`, `setup-command`, and `build-command` in `ai-test.yml`. The AI test needs a site that builds to plain files. Leave `ai-test.yml` out of other projects, and set `uses-ai-test: false` in `fix-loop.yml` there.
 - Leave out `deploy.yml` and `monitor.yml` if the project does not release to GitHub Pages.
 
 The defaults suit a Node project at the top of the repository. The inputs at the top of each shared workflow show what can be changed.
@@ -61,6 +61,7 @@ The pipeline copies `needs-manual-test` from an issue to its pull request. Only 
 - Open a pull request that fails a check, and confirm it cannot merge.
 - Label a small issue `build`, and follow it to a merge.
 - Open a draft pull request with a deliberate fault that the project's own checks miss, run the AI test on it by hand, and confirm it reports the fault. Close it afterwards.
+- Let a review or test find a problem in a pull request the bot opened, and confirm that one automatic fix starts.
 - Add `needs-manual-test` to a pull request, and confirm it cannot merge until you comment `/tested pass` and who tested it.
 - Run the deploy workflow with `drill`, and confirm the previous version comes back.
 - Run the monitor with `drill`, and confirm an issue opens, then closes after a normal run.
