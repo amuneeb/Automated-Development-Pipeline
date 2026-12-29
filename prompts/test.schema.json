@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "checks"],
+  "properties": {
+    "summary": { "type": "string" },
+    "checks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["item", "where", "result", "observed"],
+        "properties": {
+          "item": { "type": "string" },
+          "where": { "type": "string" },
+          "result": {
+            "type": "string",
+            "enum": ["pass", "fail", "not_tested"]
+          },
+          "observed": { "type": "string" }
+        }
+      }
+    }
+  }
+}
