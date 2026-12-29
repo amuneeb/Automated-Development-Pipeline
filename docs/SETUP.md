@@ -80,7 +80,8 @@ node scripts/codex-build.mjs OWNER/REPO
 It builds the oldest waiting issue, opens a pull request, and stops. If Codex has a question or cannot finish, it comments on the issue and adds `needs-owner`.
 
 - Codex only starts if you alone wrote, edited, and labelled the issue. It ignores comments that anyone else wrote or edited.
-- Codex cannot read anything outside the project, and has no internet access. Checks that need it, such as a site build that downloads fonts, run only on the pull request.
+- Codex cannot read anything outside the project, and has no internet access.
+- Packages are installed without their own setup scripts. Checks that need it, such as a site build that downloads fonts, run only on the pull request.
 - Automatic fixes do not cover Codex's pull requests yet.
 - OpenAI recommends an API key for automation. Never put a ChatGPT sign-in on a build server.
 

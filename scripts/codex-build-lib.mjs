@@ -1,6 +1,11 @@
 // Decisions for building with Codex on the owner's computer. No network access, so it can be tested.
+import { lstatSync, realpathSync } from "node:fs";
+import { join } from "node:path";
 
 export const LABEL = "build:codex";
+
+/** Labels that change what Codex should do. */
+const KNOWN_LABELS = [LABEL, "architecture", "needs-manual-test"];
 
 /** Marks this program's comments. It posts as the owner, but they are not the owner's words. */
 export const MARK = "<!-- pipeline:codex-build -->";
@@ -92,7 +97,10 @@ export function readRequest(issue, owner) {
       number: issue.number,
       title: issue.title,
       body: issue.body,
-      labels: issue.labels.nodes.map(({ name }) => name),
+      // Collaborators can make labels, so only the names Codex knows get through.
+      labels: issue.labels.nodes
+        .map(({ name }) => name)
+        .filter((name) => KNOWN_LABELS.includes(name)),
     },
     comments: issue.comments.nodes
       .filter(
@@ -154,10 +162,39 @@ export function hideHome(text, home) {
   return text.replace(new RegExp(parts.join("[\\\\/]+"), "gi"), "~");
 }
 
-/** The environment for Codex and the project's own commands, without anything that looks like a secret. */
+/** What programs need to run. Anything else could be a secret, whatever its name. */
+const ALLOWED_VARIABLES = new Set([
+  ...["PATH", "PATHEXT", "SHELL", "COMSPEC", "PSMODULEPATH", "TERM", "OS"],
+  ...["SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "PROGRAMDATA", "ALLUSERSPROFILE"],
+  ...["PROGRAMFILES", "PROGRAMFILES(X86)", "PROGRAMW6432"],
+  ...["COMMONPROGRAMFILES", "COMMONPROGRAMFILES(X86)", "COMMONPROGRAMW6432"],
+  ...["HOME", "HOMEDRIVE", "HOMEPATH", "USERPROFILE", "PUBLIC"],
+  ...["APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR"],
+  ...["USER", "USERNAME", "LOGNAME", "LANG", "LC_ALL"],
+  ...["NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"],
+  // Where Codex and the GitHub CLI keep their sign-ins, if the owner moved them.
+  ...["CODEX_HOME", "GH_CONFIG_DIR"],
+]);
+
+/** The environment for every program this one starts. */
 export const safeEnvironment = (env) =>
   Object.fromEntries(
-    Object.entries(env).filter(
-      ([name]) => !/TOKEN|SECRET|PASSWORD|CREDENTIAL|API_?KEY/i.test(name),
+    Object.entries(env).filter(([name]) =>
+      ALLOWED_VARIABLES.has(name.toUpperCase()),
     ),
   );
+
+/**
+ * Changed files that are links, or reached through one. Codex could point a link at
+ * the owner's private files, and on Windows Git would then publish what it leads to.
+ */
+export function linkedFiles(folder, files) {
+  const root = realpathSync(folder);
+  return files.filter((file) => {
+    const parts = file.split("/");
+    return parts.some((_, index) => {
+      const path = join(root, ...parts.slice(0, index + 1));
+      return lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink();
+    });
+  });
+}

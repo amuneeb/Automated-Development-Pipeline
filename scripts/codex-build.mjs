@@ -28,6 +28,7 @@ import {
   failureMessage,
   hideHome,
   LABEL,
+  linkedFiles,
   MARK,
   pickIssue,
   readRequest,
@@ -144,7 +145,8 @@ function build(request) {
   }
   mkdirSync(temporary);
   remoteGit("clone", "--quiet", "--branch", "main", REMOTE, folder);
-  execSync("npm ci --no-audit --no-fund", {
+  // Packages may bring their own setup scripts, which would run outside the sandbox.
+  execSync("npm ci --ignore-scripts --no-audit --no-fund", {
     ...options,
     cwd: folder,
     env: safeEnv,
@@ -211,6 +213,12 @@ function publish(issue, result) {
   if (files.length === 0) {
     throw new BuildError(
       "Codex reported a finished build but changed nothing.",
+    );
+  }
+  const linked = linkedFiles(folder, files);
+  if (linked.length > 0) {
+    throw new BuildError(
+      `The change has links, which could lead outside the project: ${linked.slice(0, 5).join(", ")}.`,
     );
   }
   const refused = protectedFiles(files);
