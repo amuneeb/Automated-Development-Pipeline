@@ -1,6 +1,8 @@
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   decide,
@@ -137,5 +139,24 @@ describe("the private copy of the site", () => {
     ]);
     expect(await get("/none")).toEqual([404, "Missing"]);
     stop();
+  });
+});
+
+describe("try-site", () => {
+  it("refuses to run code that came with the site", () => {
+    const folder = mkdtempSync(join(tmpdir(), "try-"));
+    mkdirSync(join(folder, "site"));
+    const code = 'console.log("it ran"); export default () => {};';
+    writeFileSync(join(folder, "site", "bad.mjs"), code);
+    const script = fileURLToPath(new URL("try-site.mjs", import.meta.url));
+    for (const name of ["site/bad.mjs", "./site/bad.mjs", "../bad.mjs", ""]) {
+      const run = spawnSync("node", [script, name], {
+        cwd: folder,
+        encoding: "utf8",
+      });
+      expect(run.status).toBe(1);
+      expect(run.stdout).not.toContain("it ran");
+      expect(run.stderr).toContain("Give the name of a script");
+    }
   });
 });

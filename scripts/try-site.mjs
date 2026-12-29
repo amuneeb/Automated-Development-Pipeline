@@ -2,13 +2,23 @@
 // Usage: node try-site.mjs <script.mjs>, from the folder that holds "site".
 // The browser can only reach this private copy, so a test never touches a real
 // service. Set PLAYWRIGHT_CHANNEL=msedge to use an installed browser.
-import { mkdirSync } from "node:fs";
+import { lstatSync, mkdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { serveFolder } from "./serve-folder.mjs";
 
 const TIME_LIMIT = 120_000;
+
+// Only the tester's own scripts, which sit next to "site". Code that came with the
+// site must never run outside the browser.
+const name = process.argv[2] ?? "";
+if (!/^[\w-]+\.mjs$/.test(name) || !lstatSync(name).isFile()) {
+  console.error(
+    "Give the name of a script in this folder, such as check-1.mjs.",
+  );
+  process.exit(1);
+}
 
 const { url, stop } = await serveFolder("site");
 const browser = await chromium.launch({
@@ -52,7 +62,7 @@ async function shot(page, name) {
 }
 
 try {
-  const script = await import(pathToFileURL(resolve(process.argv[2])));
+  const script = await import(pathToFileURL(resolve(name)));
   await script.default({ open, shot });
 } catch (error) {
   console.error(error);
