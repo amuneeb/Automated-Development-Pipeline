@@ -9,6 +9,7 @@ Copy everything in `templates/` into the project, then:
 - Replace `PIPELINE_COMMIT` with the full commit ID of the version to use, and `PIPELINE_VERSION` with its name.
 - Replace `SITE_URL` with the live address, without a slash at the end.
 - Change `checks.yml` and `AGENTS.md` to match the project's own commands.
+- Fill in `docs/specs/PROJECT.md`, the project's one-page brief. Each feature then gets its own spec beside it, copied from `TEMPLATE.md`. Small fixes need no spec.
 - If testers have a place to try a change before it goes live, give its address to `manual-test.yml` as the input `test-site`.
 - If the site is not built into `out`, or uses other commands, set `site-folder`, `setup-command`, and `build-command` in `ai-test.yml`. The AI test needs a site that builds to plain files. Leave `ai-test.yml` out of other projects, and set `uses-ai-test: false` in `fix-loop.yml` there.
 - Leave out `deploy.yml` and `monitor.yml` if the project does not release to GitHub Pages.
