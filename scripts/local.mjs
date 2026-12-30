@@ -377,7 +377,7 @@ function review({ pull, record, settings, count }) {
 }
 
 /** Has its builder fix a pull request, and adds the fix to it. */
-function fix({ pull, record, comments, threads, reasons, settings }) {
+function fix({ pull, record, comments, threads, checks, reasons, settings }) {
   const { number, head } = pull;
   const { builder: ai } = record;
   const { issue, comments: earlier } = host.request(record.issue, ALL_LABELS);
@@ -396,6 +396,7 @@ function fix({ pull, record, comments, threads, reasons, settings }) {
       request: fixRequestFor(reasons),
       automatic: true,
       findings: openFindings({ threads, comments, head: head.sha, owner }),
+      log: checks.passed ? "" : host.failureLog(pull),
       issue,
       comments: [...earlier, ...comments],
       owner,
@@ -510,7 +511,7 @@ function continueOne(records, settings) {
       formatCodexRound({ round, reasons, builder: NAMES[ai] }),
     );
     try {
-      fix({ pull, record, comments, threads, reasons, settings });
+      fix({ pull, record, comments, threads, checks, reasons, settings });
     } catch (error) {
       failed(error);
       throw error;

@@ -101,6 +101,27 @@ export const doubtAbout = (events, owner) =>
     ? "someone else removed the owner's label"
     : undefined;
 
+export const isFailure = ({ status, allow_failure: allowed }) =>
+  status === "failed" && !allowed;
+
+const LOG_LIMIT = 10_000;
+
+/** The end of a check's log, where the errors are, without GitLab's own marks. */
+export const readLog = (text) =>
+  text
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z \d\d[OE][ +]/, "")
+        .replace(/\x1b\[[\d;]*[A-Za-z]/g, "")
+        .replace(/.*\r(?=.)/, "")
+        .trimEnd(),
+    )
+    .filter((line) => !/^section_(start|end):/.test(line))
+    .join("\n")
+    .trim()
+    .slice(-LOG_LIMIT);
+
 /** The result of the checks on a commit, or undefined while there is none. */
 export function readChecks(pipeline, head, jobs) {
   if (pipeline?.sha !== head) return undefined;
@@ -108,9 +129,7 @@ export function readChecks(pipeline, head, jobs) {
   // Stopped by hand or waiting for a person, so it says nothing about the code.
   if (pipeline.status !== "failed") return undefined;
   const failedSteps = jobs()
-    .filter(
-      ({ status, allow_failure: allowed }) => status === "failed" && !allowed,
-    )
+    .filter(isFailure)
     .map(({ name }) => name);
   // GitLab could not start the checks, for example because the account is not verified.
   // Only the owner can solve that, so it must not start a fix.

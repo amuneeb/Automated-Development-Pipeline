@@ -6,6 +6,7 @@ import {
   checkProtection,
   doubtAbout,
   readChecks,
+  readLog,
   readNotes,
   readRequest,
   SETTINGS_FILE,
@@ -133,6 +134,25 @@ describe("readChecks", () => {
   it("does not blame the code when GitLab could not start the checks", () => {
     const failed = { status: "failed", sha: HEAD };
     expect(readChecks(failed, HEAD, () => [])).toBeUndefined();
+  });
+});
+
+describe("readLog", () => {
+  const time = "2026-12-30T18:10:36.112557Z 01O";
+  it("keeps what a check printed, without GitLab's marks", () => {
+    const log = [
+      `${time} section_end:1798654235:get_sources\r\x1b[0K`,
+      `${time}+section_start:1798654235:step_script\r\x1b[0K`,
+      `${time} \x1b[32;1m$ npm test\x1b[0;m`,
+      `${time}   1 !== 2`,
+      `${time} `,
+    ];
+    expect(readLog(log.join("\n"))).toBe("$ npm test\n  1 !== 2");
+  });
+  it("keeps the end of a long one", () => {
+    const log = readLog(`${"x".repeat(50_000)}\nthe error`);
+    expect(log).toHaveLength(10_000);
+    expect(log).toMatch(/the error$/);
   });
 });
 

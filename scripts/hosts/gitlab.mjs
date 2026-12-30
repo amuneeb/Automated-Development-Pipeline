@@ -4,7 +4,9 @@ import { parseSettings, SettingsError } from "../project-lib.mjs";
 import {
   checkProtection,
   doubtAbout,
+  isFailure,
   readChecks,
+  readLog,
   readNotes,
   readRequest,
   SETTINGS_FILE,
@@ -131,6 +133,16 @@ export function connect({ host, repo, run, env }) {
       readChecks(pipeline, head.sha, () =>
         getAll(`pipelines/${pipeline.id}/jobs`),
       ),
+    /** What the failed checks printed, for a builder that cannot run them. */
+    failureLog: ({ pipeline }) =>
+      getAll(`pipelines/${pipeline.id}/jobs`)
+        .filter(isFailure)
+        .slice(0, 3)
+        .map(
+          ({ id: job, name: check }) =>
+            `Check "${check}":\n\n${readLog(glab([`${project}/jobs/${job}/trace`]))}`,
+        )
+        .join("\n\n"),
     aiTest: () => undefined,
     usesAiTest: () => false,
 

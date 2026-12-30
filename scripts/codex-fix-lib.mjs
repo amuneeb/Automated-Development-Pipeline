@@ -175,7 +175,7 @@ export function decideCodexFix({
 
 /** What Codex is asked to do. */
 export const fixRequestFor = (reasons) =>
-  `${reasons.join(" ")} Fix the cause of every problem listed here. If the checks failed, run them all first to see why.`;
+  `${reasons.join(" ")} Fix the cause of every problem listed here. If the checks failed, first find out why: read what they printed, if it is below, and run them all if you can.`;
 
 /** The comment before each fix. */
 export const formatCodexRound = ({ round, reasons, builder = "Codex" }) =>

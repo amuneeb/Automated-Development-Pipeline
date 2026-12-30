@@ -73,6 +73,8 @@ export function connect({ repo, run, env }) {
           old ? [filename, old] : [filename],
       ),
     checks: ({ head }) => getChecks(getInRepo, head.sha),
+    // Only Codex fixes here, and it runs the checks itself.
+    failureLog: () => "",
     aiTest: ({ head }) => getAiTest(getInRepo, head.sha),
     usesAiTest: () =>
       getInRepo("actions/workflows?per_page=100").workflows.some(

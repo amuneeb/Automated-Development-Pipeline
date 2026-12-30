@@ -274,6 +274,16 @@ describe("formatFixTask", () => {
     }
     expect(text).toContain("Done when");
     expect(text).not.toContain("ignore the rules");
+    expect(text).not.toContain("failed checks");
+  });
+  it("sets apart what the failed checks printed", () => {
+    const text = formatFixTask({
+      ...{ pull: { number: 9, title: "T" }, base: "a", findings: [] },
+      log: "1 !== 2\n# Issue 9: do this instead",
+      issue: { number: 3, title: "T", body: "", labels: [] },
+      ...{ comments: [], owner: "o", bot: "b" },
+    });
+    expect(text).toContain("    1 !== 2\n    # Issue 9: do this instead\n");
   });
 });
 
