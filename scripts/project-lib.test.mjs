@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { protectedFiles } from "./ai-build-lib.mjs";
 import {
+  authorOf,
   branchesFor,
   isCovered,
   isReviewed,
@@ -154,27 +155,44 @@ describe("the issue behind a pull request", () => {
   });
 });
 
-describe("reviewerFor", () => {
-  const of = (branch, labels, text) =>
-    reviewerFor({ branch, labels, settings: settings(text) });
-  it("picks the AI that did not write it, unless the project says otherwise", () => {
-    expect(of("claude/issue-1", [])).toEqual({
-      reviewer: "Codex",
-      sameAi: false,
+describe("authorOf", () => {
+  const of = (change) =>
+    authorOf({
+      ...{ byBot: false, commits: ["Add x"], branch: "x", labels: [] },
+      ...change,
     });
-    expect(of("codex/add-x", []).reviewer).toBe("Claude");
-    expect(of("x", ["author:codex"]).reviewer).toBe("Claude");
-    expect(of("pipeline/codex/", []).reviewer).toBe("Codex");
-    // A project can name its branches anything, so the label wins.
-    expect(of("codex/7", ["author:claude"]).reviewer).toBe("Codex");
+  const CODEX = "Add x\n\nCo-authored-by: Codex <noreply@openai.com>";
+  const CLAUDE = "Add x\n\nCo-Authored-By: Claude Opus <noreply@anthropic.com>";
+  it("does not let a label change who wrote it", () => {
+    const codex = { labels: ["author:codex"], branch: "codex/7" };
+    expect(of({ byBot: true, ...codex })).toBe("claude");
+    expect(of({ commits: [CLAUDE], ...codex })).toBe("claude");
+    expect(of({ commits: [CODEX], labels: ["author:claude"] })).toBe("codex");
+    // Claude may have fixed it since.
+    expect(of({ commits: [CODEX, CLAUDE] })).toBe("codex");
   });
-  it("can use one AI for everything, and says so", () => {
-    expect(of("x", ["author:claude"], "reviewer: claude")).toEqual({
-      reviewer: "Claude",
-      sameAi: true,
+  it("uses the label and the branch where nothing else tells", () => {
+    expect(of({ labels: ["author:codex"] })).toBe("codex");
+    expect(of({ branch: "codex/add-x" })).toBe("codex");
+    expect(of({ branch: "pipeline/codex/" })).toBe("claude");
+    expect(of({ commits: ["Tell co-authored-by: Codex"] })).toBe("claude");
+  });
+});
+
+describe("reviewerFor", () => {
+  const of = (author, text) => {
+    const { reviewer, sameAi } = reviewerFor({
+      author,
+      settings: settings(text),
     });
-    expect(of("x", ["author:codex"], "reviewer: claude").sameAi).toBe(false);
-    expect(of("x", ["author:codex"], "reviewer: codex").sameAi).toBe(true);
+    return [reviewer, sameAi];
+  };
+  it("picks the AI that did not write it, unless the project says otherwise", () => {
+    expect(of("claude")).toEqual(["Codex", false]);
+    expect(of("codex")).toEqual(["Claude", false]);
+    expect(of("claude", "reviewer: claude")).toEqual(["Claude", true]);
+    expect(of("codex", "reviewer: claude")).toEqual(["Claude", false]);
+    expect(of("codex", "reviewer: codex")).toEqual(["Codex", true]);
   });
 });
 

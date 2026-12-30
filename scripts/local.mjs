@@ -329,8 +329,7 @@ function handOver(number, body) {
 const formatFix = (ai, answer) =>
   `${MARK}\n${formatFixComment({ ...answer, automatic: true, local: true, builder: NAMES[ai] })}`;
 
-const reviewOf = (builder, branch, settings) =>
-  reviewerFor({ branch, labels: [`author:${builder}`], settings });
+const reviewOf = (author, settings) => reviewerFor({ author, settings });
 /** Whether Codex reviews through its own GitHub connection. */
 const codexReviews = (...args) =>
   host.reviewsItself && reviewOf(...args).reviewer === "Codex";
@@ -345,7 +344,7 @@ function requestReviews(number, ...requests) {
 /** Has the project's reviewer look at a pull request, in a new session, and posts it. */
 function review({ pull, record, settings, count }) {
   const { number, head, base } = pull;
-  const { reviewer, sameAi } = reviewOf(record.builder, head.ref, settings);
+  const { reviewer, sameAi } = reviewOf(record.builder, settings);
   const { issue } = host.request(record.issue, ALL_LABELS);
   host.trustedCommit(base.ref, settings);
   copyProject(base.ref, { install: false });
@@ -426,7 +425,7 @@ function fix({ pull, record, comments, threads, reasons, settings }) {
     ...["-C", folder, "push", "--quiet", REMOTE, `HEAD:refs/heads/${head.ref}`],
   );
   comment("pr", number, formatFix(ai, { outcome: "built", result }));
-  if (codexReviews(ai, head.ref, settings)) {
+  if (codexReviews(ai, settings)) {
     requestReviews(number, "review", "security review");
   }
   console.log(`Fixed pull request ${number}.`);
@@ -484,7 +483,7 @@ function continueOne(records, settings) {
       ...written,
       ...reviews.map(({ body }) => ({ author: ACTIONS, body })),
     ];
-    const byCodex = codexReviews(ai, pull.head.ref, settings);
+    const byCodex = codexReviews(ai, settings);
     // What Codex's reviews say only matters when Codex is the reviewer.
     const threads = byCodex ? host.threads(number) : [];
     const { action, reason, reasons, round } = decideCodexFix({
@@ -585,7 +584,7 @@ function main() {
     if (result.outcome !== "built") return askOwner(ai, issue.number, result);
     const number = publish(ai, issue, result, branches);
     // Codex reviews the code of a new pull request by itself.
-    if (codexReviews(ai, work, settings)) {
+    if (codexReviews(ai, settings)) {
       requestReviews(number, "security review");
     }
   } catch (error) {

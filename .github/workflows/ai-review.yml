@@ -60,6 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          APP_SLUG: ${{ vars.PIPELINE_APP_SLUG }}
           HAS_CODEX: ${{ secrets.OPENAI_API_KEY != '' }}
           HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}

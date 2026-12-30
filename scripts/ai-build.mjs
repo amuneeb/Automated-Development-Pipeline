@@ -288,12 +288,9 @@ function commitChanges(...message) {
   );
 }
 
-const reviewedByCodex = (branch) =>
-  reviewerFor({
-    branch,
-    labels: ["author:claude"],
-    settings: getSettings(gh, repo),
-  }).reviewer === "Codex";
+const reviewedByCodex = () =>
+  reviewerFor({ author: "claude", settings: getSettings(gh, repo) })
+    .reviewer === "Codex";
 
 /** Asks Codex for reviews it does not start by itself. */
 function requestReviews(number, ...requests) {
@@ -329,7 +326,7 @@ function openPull(issue, result) {
   console.log(`Opened ${url.trim()}`);
   // Codex reviews the code of a new pull request by itself, but skips the
   // security review when a bot opened it.
-  if (reviewedByCodex(branch)) {
+  if (reviewedByCodex()) {
     requestReviews(url.trim().split("/").at(-1), "security review");
   }
 }
@@ -378,7 +375,7 @@ function publishFix({ issue: { number }, comment }) {
     // Without --force, Git refuses if the branch moved in the meantime.
     remoteGit("push", REMOTE, `HEAD:refs/heads/${head.ref}`);
     commentOnPull(number, { outcome: "built", result, automatic });
-    if (reviewedByCodex(head.ref)) {
+    if (reviewedByCodex()) {
       requestReviews(number, "review", "security review");
     }
   } catch (error) {

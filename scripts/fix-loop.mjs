@@ -40,11 +40,8 @@ function update({ number, user }) {
   const head = pull.head.sha;
   const { action, reason, reasons, round } = decideLoop({
     ...{ pull, repo, bot },
-    reviewer: reviewerFor({
-      settings,
-      branch: pull.head.ref,
-      labels: pull.labels.map(({ name }) => name),
-    }).reviewer,
+    // It only looks at the bot's pull requests, which Claude wrote.
+    reviewer: reviewerFor({ author: "claude", settings }).reviewer,
     comments: getAll(`issues/${number}/comments?per_page=100`).map(
       ({ user, body }) => ({ author: user?.login, body: body ?? "" }),
     ),

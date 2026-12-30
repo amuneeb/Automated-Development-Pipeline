@@ -142,15 +142,25 @@ export function requestedIn({ body, closingIssuesReferences: linked }) {
 const NAMES = { claude: "Claude", codex: "Codex" };
 
 /**
- * Who wrote a pull request and who reviews it. The pipeline's label says who wrote it.
- * Without one, Codex's own branches start with codex/.
+ * Which AI wrote a pull request on GitHub. Anyone who can write to the project can change
+ * its labels, so they only count where neither the bot's account nor the commits tell.
  */
-export function reviewerFor({ branch, labels, settings }) {
-  const author =
-    labels.includes("author:codex") ||
-    (!labels.includes("author:claude") && branch.startsWith("codex/"))
-      ? "codex"
-      : "claude";
+export function authorOf({ byBot, commits, branch, labels }) {
+  // Only Claude builds as the pipeline's bot.
+  if (byBot) return "claude";
+  const helped = (name) =>
+    commits.some((message) =>
+      new RegExp(`^co-authored-by: ${name}\\b`, "im").test(message),
+    );
+  if (helped("codex")) return "codex";
+  if (helped("claude")) return "claude";
+  return labels.includes("author:codex") || branch.startsWith("codex/")
+    ? "codex"
+    : "claude";
+}
+
+/** Who reviews what an AI wrote. */
+export function reviewerFor({ author, settings }) {
   const other = author === "codex" ? "claude" : "codex";
   const reviewer = settings.reviewer === "other" ? other : settings.reviewer;
   return { reviewer: NAMES[reviewer], sameAi: reviewer === author };

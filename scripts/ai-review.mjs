@@ -16,7 +16,12 @@ import {
 import { writeReviewInput } from "./review-input.mjs";
 import { MAX_REVIEWS } from "./limits.mjs";
 import { getSettings, trustedCommit } from "./project.mjs";
-import { isCovered, requestedIn, reviewerFor } from "./project-lib.mjs";
+import {
+  authorOf,
+  isCovered,
+  requestedIn,
+  reviewerFor,
+} from "./project-lib.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;
@@ -74,11 +79,15 @@ function prepare() {
     `repos/${repo}/issues/${pull.number}/comments?per_page=100`,
   ).map(({ user, body }) => ({ author: user?.login, body: body ?? "" }));
   const reviewed = reviewedCommits(comments);
-  const { reviewer, sameAi } = reviewerFor({
-    settings,
+  const author = authorOf({
+    byBot: Boolean(env.APP_SLUG) && pull.user.login === `${env.APP_SLUG}[bot]`,
+    commits: pages(
+      `repos/${repo}/pulls/${pull.number}/commits?per_page=100`,
+    ).map(({ commit }) => commit.message),
     branch: pull.head.ref,
     labels: pull.labels.map(({ name }) => name),
   });
+  const { reviewer, sameAi } = reviewerFor({ author, settings });
   const { action, reason } = decide({
     ready: (reviewer === "Claude" ? env.HAS_CLAUDE : env.HAS_CODEX) === "true",
     draft: pull.draft,
