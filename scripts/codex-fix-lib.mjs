@@ -5,7 +5,6 @@ import { codexBranch, MARK, onlyEditedBy, SELF } from "./codex-build-lib.mjs";
 import { ownProblems, ownReview } from "./fix-loop-lib.mjs";
 import { MAX_ROUNDS } from "./limits.mjs";
 
-const ROUND = `${MARK}\n<!-- pipeline:codex-fix -->`;
 const ACTIONS = "github-actions[bot]";
 
 /** The issue a pull request of this program belongs to, or undefined for any other. */
@@ -54,11 +53,6 @@ export const readComments = (nodes, owner) =>
       return { author: body.startsWith(MARK) ? SELF : owner, body };
     });
 
-export const countCodexRounds = (comments) =>
-  comments.filter(
-    ({ author, body }) => author === SELF && body.startsWith(ROUND),
-  ).length;
-
 /**
  * What to do about one of this program's pull requests now: "wait" for results, "fix"
  * it, "stop" and hand over to the owner, or "nothing". Codex may also have reviewed
@@ -69,6 +63,7 @@ export function decideCodexFix({
   comments,
   files,
   pushed,
+  rounds,
   checks,
   aiTest,
   usesAiTest,
@@ -99,7 +94,6 @@ export function decideCodexFix({
   if (changesPackages(files)) {
     return stop("It changes which packages are installed.");
   }
-  const rounds = countCodexRounds(comments);
   if (rounds >= MAX_ROUNDS) return stop(`${MAX_ROUNDS} fixes are done.`);
   return {
     action: "fix",
@@ -113,10 +107,10 @@ export function decideCodexFix({
 export const fixRequestFor = (reasons) =>
   `${reasons.join(" ")} Fix the cause of every problem listed here. If the checks failed, run them all first to see why.`;
 
-/** The comment before each fix. Counting these is what limits the fixes. */
+/** The comment before each fix. */
 export const formatCodexRound = ({ round, reasons }) =>
   [
-    ROUND,
+    MARK,
     `**Automatic fix ${round} of ${MAX_ROUNDS}.** ${reasons.join(" ")}`,
     "Codex is working on it on the owner's computer.",
     "<sub>To stop automatic fixes here, add the `needs-owner` label.</sub>",

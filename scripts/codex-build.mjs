@@ -80,6 +80,10 @@ const temporary = join(home, "temporary");
 const lock = join(home, "running");
 /** The commits this program pushed. Codex cannot reach this file. */
 const pushedFile = join(home, "pushed.txt");
+/** The pull request of each fix, to count them. Comments on GitHub could mislead. */
+const fixesFile = join(home, "fixes.txt");
+const readLines = (file) =>
+  existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
 
 const safeEnv = safeEnvironment(process.env);
 const options = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
@@ -117,6 +121,7 @@ const git = (args, env = safeEnv) =>
     ],
     { ...options, env },
   );
+const inFolder = (...args) => git(["-C", folder, ...args]);
 const REMOTE = `https://github.com/${repo}.git`;
 const remoteGit = (...args) =>
   git(["-c", "credential.helper=!gh auth git-credential", ...args], githubEnv);
@@ -168,13 +173,21 @@ const getRequest = (number) =>
 const getPullComments = (number) =>
   readComments(query(COMMENTS_QUERY, number).pullRequest.comments.nodes, owner);
 
-/** Makes a new copy of main, with its packages. */
-function copyProject() {
+/**
+ * Makes a new copy of main, with its packages. For a fix, it is the commit of main that
+ * the pull request started from, with the packages from then. Returns that commit.
+ */
+function copyProject(head = "HEAD") {
   for (const path of [folder, temporary]) {
     rmSync(path, { recursive: true, force: true, maxRetries: 5 });
   }
   mkdirSync(temporary);
   remoteGit("clone", "--quiet", "--branch", "main", REMOTE, folder);
+  if (head !== "HEAD") {
+    remoteGit("-C", folder, "fetch", "--quiet", REMOTE, head);
+  }
+  const base = inFolder("merge-base", "HEAD", head).trim();
+  inFolder("switch", "--quiet", "--detach", base);
   // npm would use this file instead of the one checked below.
   if (existsSync(join(folder, "npm-shrinkwrap.json"))) {
     throw new BuildError(
@@ -195,6 +208,7 @@ function copyProject() {
     installArguments({ node: process.execPath, gitPath: findGit() }),
     { ...options, cwd: folder, env: safeEnv, timeout: SETUP_LIMIT },
   );
+  return base;
 }
 
 /** Has Codex do the task in the copy of the project. Returns its answer. */
@@ -242,8 +256,6 @@ function runCodex(task) {
   }
   return parseResult(hideHome(readFileSync(answer, "utf8"), homedir()));
 }
-
-const inFolder = (...args) => git(["-C", folder, ...args]);
 
 /** Commits what Codex changed, if all of it is allowed. Returns the changed files. */
 function commitChanges(...message) {
@@ -354,9 +366,7 @@ const formatFix = (comment) =>
 /** Has Codex fix a pull request, and adds the fix to it. */
 function fix({ number, head }, issueNumber, comments, reasons) {
   const { issue, comments: earlier } = getRequest(issueNumber);
-  copyProject();
-  remoteGit("-C", folder, "fetch", "--quiet", REMOTE, head.sha);
-  const base = inFolder("merge-base", "HEAD", head.sha).trim();
+  const base = copyProject(head.sha);
   inFolder("switch", "--quiet", "--detach", head.sha);
   const result = runCodex(
     formatFixTask({
@@ -407,9 +417,9 @@ function fixOne(pulls) {
         ({ filename, previous_filename: old }) =>
           old ? [filename, old] : [filename],
       ),
-      pushed: existsSync(pushedFile)
-        ? readFileSync(pushedFile, "utf8").split("\n")
-        : [],
+      pushed: readLines(pushedFile),
+      rounds: readLines(fixesFile).filter((line) => line === String(number))
+        .length,
       checks: getChecks(getInRepo, pull.head.sha),
       aiTest: getAiTest(getInRepo, pull.head.sha),
       usesAiTest,
@@ -419,6 +429,7 @@ function fixOne(pulls) {
       handOver(number, formatCodexStop({ reason, reasons }));
     }
     if (action !== "fix") continue;
+    appendFileSync(fixesFile, `${number}\n`);
     commentOnPull(number, formatCodexRound({ round, reasons }));
     try {
       fix(pull, issueNumber, comments, reasons);

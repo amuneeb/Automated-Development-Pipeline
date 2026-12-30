@@ -3,7 +3,6 @@ import { formatFixComment } from "./ai-build-lib.mjs";
 import { MARK, SELF } from "./codex-build-lib.mjs";
 import {
   codexIssueFor,
-  countCodexRounds,
   decideCodexFix,
   formatCodexRound,
   formatCodexStop,
@@ -16,10 +15,6 @@ const review = (verdict, commit = HEAD) => ({
   author: "github-actions[bot]",
   body: `<!-- ai-review commit=${commit} -->\n### AI review by Claude: ${verdict}\n\nText`,
 });
-const round = {
-  author: SELF,
-  body: formatCodexRound({ round: 1, reasons: ["x"] }),
-};
 const pull = {
   state: "open",
   draft: false,
@@ -35,6 +30,7 @@ const broken = {
   comments: [review("changes needed")],
   files: ["src/a.ts"],
   pushed: [HEAD],
+  rounds: 0,
   checks: passed,
   aiTest: { state: "success" },
   usesAiTest: true,
@@ -161,26 +157,19 @@ describe("decideCodexFix", () => {
   });
 
   it("stops after the last fix", () => {
-    const rounds = (count) => [...broken.comments, ...Array(count).fill(round)];
-    expect(decide({ comments: rounds(MAX_ROUNDS - 1) })).toMatchObject({
+    expect(decide({ rounds: MAX_ROUNDS - 1 })).toMatchObject({
       action: "fix",
       round: MAX_ROUNDS,
     });
-    expect(decide({ comments: rounds(MAX_ROUNDS) }).action).toBe("stop");
+    expect(decide({ rounds: MAX_ROUNDS }).action).toBe("stop");
   });
 });
 
 describe("the comments", () => {
-  it("counts only this program's rounds", () => {
-    const stop = formatCodexStop({ reason: "x", reasons: ["y"] });
-    expect(
-      countCodexRounds([
-        round,
-        { ...round, author: "o" },
-        { author: SELF, body: stop },
-      ]),
-    ).toBe(1);
-    expect(stop.startsWith(MARK)).toBe(true);
+  it("are marked as this program's, and not the owner's", () => {
+    const reasons = ["y"];
+    expect(formatCodexRound({ round: 1, reasons })).toMatch(MARK);
+    expect(formatCodexStop({ reason: "x", reasons })).toMatch(MARK);
   });
 
   it("tells the owner how to answer Codex", () => {
