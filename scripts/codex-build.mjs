@@ -30,6 +30,7 @@ import {
   LABEL,
   linkedFiles,
   MARK,
+  personalInstructions,
   pickIssue,
   readRequest,
   REQUEST_QUERY,
@@ -275,6 +276,15 @@ function askOwner(number, comment) {
 }
 
 function main() {
+  const personal = personalInstructions(
+    process.env.CODEX_HOME ?? join(homedir(), ".codex"),
+  );
+  if (personal.length > 0) {
+    throw new Error(
+      `Codex would load your personal instructions, which could then end up in a public project. Move this file away first: ${personal[0]}`,
+    );
+  }
+
   const issue = pickIssue({
     issues: getAll(
       `repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100`,

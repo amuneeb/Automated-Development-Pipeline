@@ -81,7 +81,8 @@ It builds the oldest waiting issue, opens a pull request, and stops. If Codex ha
 
 - Codex only starts if you alone wrote, edited, and labelled the issue. It ignores comments that anyone else wrote or edited.
 - Codex cannot read anything outside the project, and has no internet access.
-- Packages are installed without their own setup scripts. Checks that need it, such as a site build that downloads fonts, run only on the pull request.
+- Packages are installed without their own setup scripts.
+- Codex does not use your personal skills. If you have a personal `AGENTS.md` in Codex's own folder, the program stops, because Codex would load it. Checks that need it, such as a site build that downloads fonts, run only on the pull request.
 - Automatic fixes do not cover Codex's pull requests yet.
 - OpenAI recommends an API key for automation. Never put a ChatGPT sign-in on a build server.
 

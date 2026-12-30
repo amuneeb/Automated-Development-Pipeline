@@ -1,5 +1,5 @@
 // Decisions for building with Codex on the owner's computer. No network access, so it can be tested.
-import { lstatSync, realpathSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 
 export const LABEL = "build:codex";
@@ -140,6 +140,8 @@ export const codexArguments = ({ folder, schema, answer }) => [
   ...["--disable", "plugins"],
   ...["-c", 'approval_policy="never"'],
   ...["-c", 'windows.sandbox="mxc"'],
+  // The owner's own skills could be private, and this text can end up in public.
+  ...["-c", "skills.include_instructions=false"],
   ...PERMISSIONS.flatMap((setting) => ["-c", setting]),
   ...["--cd", folder],
   ...["--output-schema", schema],
@@ -161,6 +163,15 @@ export function hideHome(text, home) {
   // The answer is JSON, so each backslash in a path is written twice.
   return text.replace(new RegExp(parts.join("[\\\\/]+"), "gi"), "~");
 }
+
+/**
+ * The owner's instructions for all their projects. Codex always loads them, with no
+ * way to turn that off, so a build must not start while they are there.
+ */
+export const personalInstructions = (codexHome) =>
+  ["AGENTS.md", "AGENTS.override.md"]
+    .map((name) => join(codexHome, name))
+    .filter((path) => existsSync(path));
 
 /** What programs need to run. Anything else could be a secret, whatever its name. */
 const ALLOWED_VARIABLES = new Set([

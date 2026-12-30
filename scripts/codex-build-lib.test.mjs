@@ -17,6 +17,7 @@ import {
   LABEL,
   linkedFiles,
   MARK,
+  personalInstructions,
   pickIssue,
   readRequest,
   safeEnvironment,
@@ -167,6 +168,7 @@ test("Codex runs without network, plugins, or the owner's saved permissions", ()
     'default_permissions="factory"',
     '":minimal"="read"',
     '".git"="read"',
+    "skills.include_instructions=false",
   ]) {
     expect(text).toContain(part);
   }
@@ -183,6 +185,17 @@ test("only known variables reach the environment", () => {
       SOMETHING_NEW: "x",
     }),
   ).toEqual({ Path: "p" });
+});
+
+test("finds the owner's personal instructions", () => {
+  const home = mkdtempSync(join(tmpdir(), "codex-home-"));
+  try {
+    expect(personalInstructions(home)).toEqual([]);
+    writeFileSync(join(home, "AGENTS.md"), "private");
+    expect(personalInstructions(home)).toEqual([join(home, "AGENTS.md")]);
+  } finally {
+    rmSync(home, { recursive: true });
+  }
 });
 
 test("finds changes that go through a link", () => {
