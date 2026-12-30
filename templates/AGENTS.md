@@ -15,7 +15,7 @@
 
 ## Code review rules
 
-For whichever AI reviews a pull request. The author never reviews its own work.
+For whichever AI reviews a pull request. Review it as someone else's work, even if the same AI wrote it, and never in the session that did.
 
 - Workflows: flag any change that lets a pull request skip its checks, reach a secret, or publish without the owner.
 - Limits: check the change against every limit in `docs/memory/LIMITS.md`, and flag any it breaks.

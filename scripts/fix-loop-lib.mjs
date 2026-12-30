@@ -1,6 +1,7 @@
 // Decisions and wording for the automatic fix loop. No network access, so it can be tested.
 import { clean } from "./ai-review-lib.mjs";
 import { MAX_ROUNDS } from "./limits.mjs";
+import { linkedIssue } from "./project-lib.mjs";
 
 export const CODEX = "chatgpt-codex-connector[bot]";
 
@@ -71,6 +72,25 @@ export function ownProblems({ checks, review, aiTest }) {
 const isMinor = (body) => /!\[P3 Badge\]/.test(body);
 
 /**
+ * What Codex's GitHub reviews found in this commit, in words, or undefined if nothing
+ * needs a fix. Findings about earlier commits that are still open were left on purpose,
+ * so they are for the owner. Otherwise the loop would never end.
+ */
+export function codexProblem(threads, head) {
+  const fresh = threads.filter(
+    ({ isResolved, isOutdated, comments: { nodes } }) =>
+      !isResolved &&
+      !isOutdated &&
+      `${nodes[0]?.author?.login}[bot]` === CODEX &&
+      nodes[0].author.__typename === "Bot" &&
+      nodes[0].originalCommit?.oid === head,
+  );
+  return fresh.some(({ comments: { nodes } }) => !isMinor(nodes[0].body))
+    ? `Codex found ${fresh.length} ${fresh.length === 1 ? "problem" : "problems"}.`
+    : undefined;
+}
+
+/**
  * What to do about a pull request now: "wait" for results, ask for a "fix", "stop"
  * and hand over to the owner, or "nothing". It decides only once everything about
  * the current commit is in, so that one fix deals with all of it.
@@ -79,6 +99,7 @@ export function decideLoop({
   pull,
   repo,
   bot,
+  reviewer,
   comments,
   threads,
   checks,
@@ -92,7 +113,7 @@ export function decideLoop({
     pull.state !== "open" ||
     pull.user.login !== bot ||
     pull.head.repo?.full_name !== repo ||
-    !/^claude\/issue-\d+$/.test(pull.head.ref)
+    !linkedIssue(pull.body)
   ) {
     return nothing("Claude did not build it");
   }
@@ -110,7 +131,9 @@ export function decideLoop({
   // The pipeline's own review only starts when the checks have passed. Codex's GitHub
   // reviews start anyway, and announce themselves in a comment within seconds.
   const noReviewComes = !checks.passed && !codexComment(comments);
-  if (!review && !noReviewComes && !codexIsDone(comments, head)) {
+  if (reviewer === "Claude") {
+    if (checks.passed && !review) return wait("Claude's review is not done");
+  } else if (!review && !noReviewComes && !codexIsDone(comments, head)) {
     return wait("Codex is not done");
   }
   // The AI test only starts when the checks have passed.
@@ -119,23 +142,8 @@ export function decideLoop({
   }
 
   const reasons = ownProblems({ checks, review, aiTest });
-  // Findings about earlier commits that are still open were left on purpose, so
-  // they are for the owner. Otherwise the loop would never end.
-  const fresh = threads.filter(
-    ({ isResolved, isOutdated, comments: { nodes } }) =>
-      !isResolved &&
-      !isOutdated &&
-      `${nodes[0]?.author?.login}[bot]` === CODEX &&
-      nodes[0].author.__typename === "Bot" &&
-      nodes[0].originalCommit?.oid === head,
-  );
-  if (fresh.some(({ comments: { nodes } }) => !isMinor(nodes[0].body))) {
-    reasons.splice(
-      checks.passed ? 0 : 1,
-      0,
-      `Codex found ${fresh.length} ${fresh.length === 1 ? "problem" : "problems"}.`,
-    );
-  }
+  const found = codexProblem(threads, head);
+  if (found) reasons.splice(checks.passed ? 0 : 1, 0, found);
   if (reasons.length === 0) return nothing("nothing needs a fix");
 
   const rounds = countRounds(comments, bot);

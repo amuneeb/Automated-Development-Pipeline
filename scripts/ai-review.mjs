@@ -14,9 +14,10 @@ import {
   parseReview,
   passes,
   reviewedCommits,
-  reviewerFor,
 } from "./ai-review-lib.mjs";
 import { MAX_REVIEWS } from "./limits.mjs";
+import { getSettings } from "./project.mjs";
+import { isCovered, requestedIn, reviewerFor } from "./project-lib.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;
@@ -29,7 +30,8 @@ function run(command, args, options = {}) {
   });
 }
 const gh = (...args) => run("gh", args);
-const api = (path) => JSON.parse(gh("api", path));
+const pages = (path) =>
+  JSON.parse(gh("api", "--paginate", "--slurp", path)).flat();
 
 function output(values) {
   for (const [name, value] of Object.entries(values)) {
@@ -54,7 +56,10 @@ function prepare() {
   if (manual && !/^\d+$/.test(env.PR_INPUT)) {
     throw new Error("Enter the pull request's number.");
   }
-  const open = api(`repos/${repo}/pulls?state=open&base=main&per_page=100`);
+  const settings = getSettings(gh, repo);
+  const open = pages(`repos/${repo}/pulls?state=open&per_page=100`).filter(
+    (candidate) => isCovered(candidate, settings),
+  );
   const pull = open.find((candidate) =>
     manual
       ? candidate.number === Number(env.PR_INPUT)
@@ -66,16 +71,12 @@ function prepare() {
     return;
   }
 
-  const comments = JSON.parse(
-    gh(
-      ...["api", "--paginate", "--slurp"],
-      `repos/${repo}/issues/${pull.number}/comments?per_page=100`,
-    ),
-  )
-    .flat()
-    .map(({ user, body }) => ({ author: user?.login, body: body ?? "" }));
+  const comments = pages(
+    `repos/${repo}/issues/${pull.number}/comments?per_page=100`,
+  ).map(({ user, body }) => ({ author: user?.login, body: body ?? "" }));
   const reviewed = reviewedCommits(comments);
-  const reviewer = reviewerFor({
+  const { reviewer, sameAi } = reviewerFor({
+    settings,
     branch: pull.head.ref,
     labels: pull.labels.map(({ name }) => name),
   });
@@ -92,6 +93,7 @@ function prepare() {
   output({
     action,
     reviewer,
+    same_ai: sameAi,
     pr: pull.number,
     head: pull.head.sha,
     base: pull.base.sha,
@@ -105,7 +107,7 @@ function collect() {
   const pull = JSON.parse(
     gh("pr", "view", env.PR, "--json", "title,body,closingIssuesReferences"),
   );
-  const issues = pull.closingIssuesReferences.map(({ number }) =>
+  const issues = requestedIn(pull).map((number) =>
     JSON.parse(gh("issue", "view", String(number), "--json", "title,body")),
   );
   writeFileSync(
@@ -168,6 +170,7 @@ function report() {
   const comment = formatComment({
     review,
     reviewer: env.REVIEWER,
+    sameAi: env.SAME_AI === "true",
     head,
     number: Number(env.NUMBER),
   });

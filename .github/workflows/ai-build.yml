@@ -54,8 +54,14 @@ jobs:
       pull-requests: read
     outputs:
       build: ${{ steps.prepare.outputs.build }}
-      # For a fix: the commit to start from, or why there will be no fix.
+      # The commit to start from: for a fix, of the branch it will merge into.
+      start: ${{ steps.prepare.outputs.start }}
+      # For a build: the branch for the work, and the one it will merge into.
+      work: ${{ steps.prepare.outputs.work }}
+      into: ${{ steps.prepare.outputs.into }}
+      # For a fix: the pull request's latest commit.
       head: ${{ steps.prepare.outputs.head }}
+      # Why the owner's request was not started.
       refusal: ${{ steps.prepare.outputs.refusal }}
     steps:
       - name: Get the pipeline
@@ -88,6 +94,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.start }}
           persist-credentials: false
           fetch-depth: 0
       - name: Get the pipeline
@@ -132,6 +139,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           APP_SLUG: ${{ vars.PIPELINE_APP_SLUG }}
+          START_SHA: ${{ needs.prepare.outputs.start }}
           HEAD_SHA: ${{ needs.prepare.outputs.head }}
         run: node "$RUNNER_TEMP/pipeline/scripts/ai-build.mjs" task
       - id: claude
@@ -159,6 +167,7 @@ jobs:
       - name: Collect the changes
         env:
           GH_REPO: ${{ github.repository }}
+          START_SHA: ${{ needs.prepare.outputs.start }}
           HEAD_SHA: ${{ needs.prepare.outputs.head }}
           RESULT: ${{ steps.claude.outputs.structured_output }}
         run: node "$RUNNER_TEMP/pipeline/scripts/ai-build.mjs" collect
@@ -209,7 +218,10 @@ jobs:
           GH_REPO: ${{ github.repository }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           BUILD_RESULT: ${{ needs.build.result }}
+          START_SHA: ${{ needs.prepare.outputs.start }}
           HEAD_SHA: ${{ needs.prepare.outputs.head }}
+          WORK_BRANCH: ${{ needs.prepare.outputs.work }}
+          INTO_BRANCH: ${{ needs.prepare.outputs.into }}
           REFUSAL: ${{ needs.prepare.outputs.refusal }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: node "$RUNNER_TEMP/pipeline/scripts/ai-build.mjs" publish

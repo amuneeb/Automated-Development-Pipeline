@@ -1,22 +1,37 @@
 // Decisions and wording for fixing Codex's pull requests on the owner's computer. No
 // network access, so it can be tested. Claude's pull requests use fix-loop-lib.mjs.
 import { changesPackages } from "./ai-build-lib.mjs";
-import { codexBranch, MARK, onlyEditedBy, SELF } from "./codex-build-lib.mjs";
-import { ownProblems, ownReview } from "./fix-loop-lib.mjs";
+import { MARK, onlyEditedBy, SELF } from "./codex-build-lib.mjs";
+import {
+  CODEX,
+  codexIsDone,
+  codexProblem,
+  ownProblems,
+  ownReview,
+} from "./fix-loop-lib.mjs";
 import { MAX_ROUNDS } from "./limits.mjs";
 
 const ACTIONS = "github-actions[bot]";
 
-/** The issue a pull request of this program belongs to, or undefined for any other. */
-export function codexIssueFor({ base, head, user }, { repo, owner }) {
-  const issue = Number(/^codex\/issue-(\d+)$/.exec(head.ref)?.[1]);
-  const own =
-    issue &&
-    head.ref === codexBranch(issue) &&
-    base.ref === "main" &&
-    head.repo?.full_name === repo &&
-    user.login === owner;
-  return own ? issue : undefined;
+/**
+ * The issue a pull request of this program belongs to, or undefined for any other. The
+ * records are this program's own notes on this computer, one line of JSON for each pull
+ * request it opened. What the pull request says about itself could mislead.
+ */
+export function codexIssueFor(
+  { number, base, head, user },
+  { repo, owner, records },
+) {
+  if (head.repo?.full_name !== repo || user.login !== owner) return undefined;
+  return records
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .find(
+      (record) =>
+        record.number === number &&
+        record.work === head.ref &&
+        record.into === base.ref,
+    )?.issue;
 }
 
 /** A pull request's comments and removed labels, with who was behind each. */
@@ -40,9 +55,28 @@ export const PULL_QUERY = `
     }
   }`;
 
+const CODEX_LOGIN = CODEX.replace("[bot]", "");
+
+/** Codex's and the owner's review comments, without any that someone else edited. */
+export const readThreads = (threads, owner) =>
+  threads
+    .map(({ comments: { nodes }, ...thread }) => ({
+      ...thread,
+      comments: {
+        nodes: nodes.filter(
+          ({ author, userContentEdits }) =>
+            author &&
+            (author.login === owner ||
+              (author.__typename === "Bot" && author.login === CODEX_LOGIN)) &&
+            onlyEditedBy(author.login, userContentEdits),
+        ),
+      },
+    }))
+    .filter(({ comments }) => comments.nodes.length > 0);
+
 /**
- * The comments that only the owner, this program, or this repository's own workflows
- * wrote. Collaborators can edit anyone's comments, so edited ones are left out.
+ * The comments that only the owner, this program, Codex's GitHub reviews, or this
+ * repository's own workflows wrote. Collaborators can edit anyone's comments, so edited ones are left out.
  */
 export const readComments = (nodes, owner) =>
   nodes
@@ -50,10 +84,12 @@ export const readComments = (nodes, owner) =>
       ({ author, userContentEdits }) =>
         author &&
         (author.login === owner ||
-          (author.__typename === "Bot" && author.login === "github-actions")) &&
+          (author.__typename === "Bot" &&
+            ["github-actions", CODEX_LOGIN].includes(author.login))) &&
         onlyEditedBy(author.login, userContentEdits),
     )
     .map(({ author, body }) => {
+      if (author.login === CODEX_LOGIN) return { author: CODEX, body };
       if (author.login !== owner) return { author: ACTIONS, body };
       return { author: body.startsWith(MARK) ? SELF : owner, body };
     });
@@ -78,12 +114,15 @@ export function doubtAbout({ comments, timelineItems }, owner) {
 
 /**
  * What to do about one of this program's pull requests now: "wait" for results, "fix"
- * it, "stop" and hand over to the owner, or "nothing". Codex may also have reviewed
- * it, but only the review by the AI that did not write it counts.
+ * it, "stop" and hand over to the owner, or "nothing". Only the review by the
+ * project's reviewer counts: Claude, unless the project chose Codex for everything.
+ * Codex's reviews come from its GitHub connection, which never sees how it was built.
  */
 export function decideCodexFix({
   pull,
+  reviewer = "Claude",
   comments,
+  threads = [],
   files,
   doubt,
   pushed,
@@ -102,14 +141,20 @@ export function decideCodexFix({
   }
   if (doubt) return nothing(doubt);
   if (!checks) return wait("the checks are not done");
-  const review = ownReview(comments, head);
-  // The review and the AI test only start when the checks have passed.
-  if (checks.passed && !review) return wait("the AI review is not done");
+  const byCodex = reviewer === "Codex";
+  const review = byCodex ? undefined : ownReview(comments, head);
+  // Claude's review and the AI test only start when the checks have passed.
+  if (checks.passed && !(byCodex ? codexIsDone(comments, head) : review)) {
+    return wait("the AI review is not done");
+  }
   if (checks.passed && usesAiTest && (!aiTest || aiTest.state === "pending")) {
     return wait("the AI test is not done");
   }
 
-  const reasons = ownProblems({ checks, review, aiTest });
+  const reasons = [
+    ...ownProblems({ checks, review, aiTest }),
+    byCodex && codexProblem(threads, head),
+  ].filter(Boolean);
   if (reasons.length === 0) return nothing("nothing needs a fix");
   const stop = (reason) => ({ action: "stop", reason, reasons });
   // Anyone who can push could otherwise have their code run on the owner's computer.

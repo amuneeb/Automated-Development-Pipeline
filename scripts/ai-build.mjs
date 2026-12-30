@@ -9,7 +9,6 @@ import {
   writeFileSync,
 } from "node:fs";
 import {
-  branchFor,
   BUILD_LABELS,
   countFixes,
   decideBuild,
@@ -20,12 +19,20 @@ import {
   formatIssueComment,
   formatPullRequest,
   formatTask,
-  issueFor,
   openFindings,
   parseResult,
   protectedFiles,
 } from "./ai-build-lib.mjs";
 import { countRounds, isAutomatic } from "./fix-loop-lib.mjs";
+import { getSettings, latestCommit, trustedCommit } from "./project.mjs";
+import {
+  branchesFor,
+  existingBranch,
+  linkedIssue,
+  overwriteRule,
+  reviewerFor,
+  SettingsError,
+} from "./project-lib.mjs";
 import { getThreads } from "./review-threads.mjs";
 
 const { env } = process;
@@ -82,11 +89,10 @@ const REMOTE = `https://github.com/${repo}.git`;
 const isAutomaticFix = ({ user, body }) =>
   isAutomatic({ author: user.login, body }, bot);
 
-function openPullRequest(issue) {
-  const head = `${owner}:${branchFor(issue)}`;
-  return JSON.parse(gh("api", `repos/${repo}/pulls?state=open&head=${head}`))[0]
-    ?.number;
-}
+const openPullRequest = (branch) =>
+  JSON.parse(
+    gh("api", `repos/${repo}/pulls?state=open&head=${owner}:${branch}`),
+  )[0]?.number;
 
 /** Decides whether to fix a pull request. "refusal" is for the owner to read. */
 function prepareFix({ issue: { number }, comment }) {
@@ -100,6 +106,8 @@ function prepareFix({ issue: { number }, comment }) {
   }
   const pull = get(`pulls/${number}`);
   const comments = getComments(number);
+  // Its packages are installed next to Claude's token.
+  const start = trustedCommit(gh, repo, pull.base.ref, getSettings(gh, repo));
   const { build, reason } = decideFix({
     pull,
     repo,
@@ -115,24 +123,49 @@ function prepareFix({ issue: { number }, comment }) {
     findings: getFindings(pull, comments),
   });
   console.log(`Pull request ${number}: ${build ? "fix" : "skip"} (${reason})`);
-  output({ build, head: pull.head.sha, refusal: build ? "" : reason });
+  output({ build, start, head: pull.head.sha, refusal: build ? "" : reason });
 }
 
-/** Decides whether to build. */
-function prepare() {
-  const event = readEvent();
-  if (event.comment) return prepareFix(event);
-  const { issue } = event;
+/** Decides whether to build, and on which branches. */
+function prepareBuild({ issue, label }) {
+  if (env.READY !== "true") {
+    console.log("The builder is not set up yet.");
+    return output({ build: false });
+  }
+  const settings = getSettings(gh, repo);
+  if (label.name === "build" && settings.builder !== "claude") {
+    console.log("This project's own builder is Codex.");
+    return output({ build: false });
+  }
+  const branches = branchesFor({ settings, issue, builder: "claude" });
   const { build, reason } = decideBuild({
-    ready: env.READY === "true",
+    ready: true,
     ownIssue: issue.user.login === owner,
     issueOpen: issue.state === "open",
-    openPullRequest: openPullRequest(issue.number),
+    openPullRequest: openPullRequest(branches.work),
   });
   console.log(
     `Issue ${issue.number}: ${build ? "build" : "skip"} (${reason}).`,
   );
-  output({ build });
+  if (!build) return output({ build });
+  const start = trustedCommit(gh, repo, branches.from, settings);
+  trustedCommit(gh, repo, branches.into, settings);
+  if (!branches.reusable && latestCommit(gh, repo, branches.work)) {
+    throw new SettingsError(existingBranch(branches.work));
+  }
+  output({ build, start, work: branches.work, into: branches.into });
+}
+
+function prepare() {
+  const event = readEvent();
+  try {
+    if (event.comment) prepareFix(event);
+    else prepareBuild(event);
+  } catch (error) {
+    if (!(error instanceof SettingsError)) throw error;
+    console.log(`Refused: ${error.message}`);
+    output({ build: false, refusal: error.message });
+  }
 }
 
 const withLabelNames = (issue) => ({
@@ -143,7 +176,7 @@ const withLabelNames = (issue) => ({
 /** Switches to the pull request's files and describes the fix. */
 function fixTask({ issue: { number }, comment }) {
   const pull = get(`pulls/${number}`);
-  const issue = get(`issues/${issueFor(pull.head.ref)}`);
+  const issue = get(`issues/${linkedIssue(pull.body)}`);
   if (issue.user.login !== owner) {
     throw new Error("The owner did not write the issue.");
   }
@@ -152,7 +185,7 @@ function fixTask({ issue: { number }, comment }) {
   git("switch", "--quiet", "--detach", env.HEAD_SHA);
   return formatFixTask({
     pull,
-    base: git("merge-base", env.GITHUB_SHA, env.HEAD_SHA).trim(),
+    base: git("merge-base", env.START_SHA, env.HEAD_SHA).trim(),
     request: fixRequest(comment.body),
     automatic: isAutomaticFix(comment),
     findings: getFindings(pull, comments),
@@ -199,12 +232,12 @@ function collect() {
   rmSync(".claude-pr", { recursive: true, force: true });
   git("add", "--all");
   if (env.HEAD_SHA) {
-    // On a pull request, the Claude action swaps in main's copy of files such as
-    // AGENTS.md. That is not part of the fix, so leave those out.
-    const sameAsMain = (file) =>
-      git("diff", "--cached", "--name-only", env.GITHUB_SHA, "--", file) === "";
+    // On a pull request, the Claude action swaps in the target branch's copy of files
+    // such as AGENTS.md. That is not part of the fix, so leave those out.
+    const sameAsTarget = (file) =>
+      git("diff", "--cached", "--name-only", env.START_SHA, "--", file) === "";
     for (const file of protectedFiles(changedFiles(env.HEAD_SHA))) {
-      if (sameAsMain(file)) git("reset", "-q", env.HEAD_SHA, "--", file);
+      if (sameAsTarget(file)) git("reset", "-q", env.HEAD_SHA, "--", file);
     }
   }
   mkdirSync("build-output", { recursive: true });
@@ -212,7 +245,7 @@ function collect() {
     PATCH,
     git(
       ...["diff", "--cached", "--binary", "--no-ext-diff", "--no-textconv"],
-      env.HEAD_SHA || env.GITHUB_SHA,
+      env.HEAD_SHA || env.START_SHA,
     ),
   );
   writeFileSync("build-output/result.json", env.RESULT ?? "");
@@ -255,6 +288,13 @@ function commitChanges(...message) {
   );
 }
 
+const reviewedByCodex = (branch) =>
+  reviewerFor({
+    branch,
+    labels: ["author:claude"],
+    settings: getSettings(gh, repo),
+  }).reviewer === "Codex";
+
 /** Asks Codex for reviews it does not start by itself. */
 function requestReviews(number, ...requests) {
   for (const request of requests) {
@@ -262,27 +302,36 @@ function requestReviews(number, ...requests) {
   }
 }
 
-/** Opens the pull request, from a clean copy of main. */
+/** Opens the pull request, from a clean copy of the commit the work started from. */
 function openPull(issue, result) {
-  const { title, body } = formatPullRequest({ result, issue: issue.number });
-  const branch = branchFor(issue.number);
+  const { WORK_BRANCH: branch, INTO_BRANCH: into } = env;
+  const { title, body } = formatPullRequest({
+    ...{ result, into },
+    issue: issue.number,
+  });
+  remoteGit("fetch", "--quiet", REMOTE, env.START_SHA);
+  git("switch", "--quiet", "--detach", env.START_SHA);
   commitChanges(title, `Closes #${issue.number}`);
-  // Any earlier branch for this issue has no open pull request; prepare checked.
-  remoteGit("push", "--force", REMOTE, `HEAD:refs/heads/${branch}`);
+  remoteGit(
+    ...["push", overwriteRule(branch, `claude/issue-${issue.number}`)],
+    ...[REMOTE, `HEAD:refs/heads/${branch}`],
+  );
   writeFileSync("body.md", body);
   const labels = ["author:claude"];
   if (issue.labels.some(({ name }) => name === "needs-manual-test")) {
     labels.push("needs-manual-test");
   }
   const url = gh(
-    ...["pr", "create", "--base", "main", "--head", branch],
+    ...["pr", "create", "--base", into, "--head", branch],
     ...["--title", title, "--body-file", "body.md"],
     ...labels.flatMap((label) => ["--label", label]),
   );
   console.log(`Opened ${url.trim()}`);
   // Codex reviews the code of a new pull request by itself, but skips the
   // security review when a bot opened it.
-  requestReviews(url.trim().split("/").at(-1), "security review");
+  if (reviewedByCodex(branch)) {
+    requestReviews(url.trim().split("/").at(-1), "security review");
+  }
 }
 
 function commentOnPull(number, comment) {
@@ -329,7 +378,9 @@ function publishFix({ issue: { number }, comment }) {
     // Without --force, Git refuses if the branch moved in the meantime.
     remoteGit("push", REMOTE, `HEAD:refs/heads/${head.ref}`);
     commentOnPull(number, { outcome: "built", result, automatic });
-    requestReviews(number, "review", "security review");
+    if (reviewedByCodex(head.ref)) {
+      requestReviews(number, "review", "security review");
+    }
   } catch (error) {
     commentOnPull(number, { outcome: "failed", message: error.message });
     throw error;
@@ -340,6 +391,12 @@ function publish() {
   const event = readEvent();
   if (event.comment) return publishFix(event);
   const { issue } = event;
+  if (env.REFUSAL) {
+    return finishIssue(issue.number, {
+      outcome: "refused",
+      message: env.REFUSAL,
+    });
+  }
   try {
     if (env.BUILD_RESULT !== "success") {
       throw new Error("Claude stopped before finishing. The run shows why.");

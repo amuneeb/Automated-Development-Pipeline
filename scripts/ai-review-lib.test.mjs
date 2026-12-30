@@ -6,7 +6,6 @@ import {
   parseReview,
   passes,
   reviewedCommits,
-  reviewerFor,
 } from "./ai-review-lib.mjs";
 
 const head = "a".repeat(40);
@@ -36,20 +35,6 @@ describe("decide", () => {
     const reviewed = [...earlier, other(6)];
     expect(decide({ ...ready, reviewed }).action).toBe("limit");
     expect(decide({ ...ready, reviewed, manual: true }).action).toBe("review");
-  });
-});
-
-describe("reviewerFor", () => {
-  it("never picks the AI that wrote the pull request", () => {
-    const pull = { branch: "claude/issue-1", labels: ["author:claude"] };
-    expect(reviewerFor(pull)).toBe("Codex");
-    expect(reviewerFor({ branch: "codex/add-x", labels: [] })).toBe("Claude");
-    expect(reviewerFor({ branch: "x", labels: ["author:codex"] })).toBe(
-      "Claude",
-    );
-    expect(reviewerFor({ branch: "pipeline/codex/", labels: [] })).toBe(
-      "Codex",
-    );
   });
 });
 

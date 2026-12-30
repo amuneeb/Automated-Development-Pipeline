@@ -4,7 +4,6 @@ name: Checks
 # the protection on main look for them. Change the steps to suit the project.
 on:
   pull_request:
-    branches: [main]
   workflow_call:
 
 permissions:
