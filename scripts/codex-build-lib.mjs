@@ -65,7 +65,7 @@ export const REQUEST_QUERY = `
   }`;
 
 /** Whether the owner made every edit. Collaborators can edit the owner's own text. */
-const onlyEditedBy = (owner, { totalCount, nodes }) =>
+export const onlyEditedBy = (owner, { totalCount, nodes }) =>
   totalCount === nodes.length &&
   nodes.every(({ editor }) => editor?.login === owner);
 

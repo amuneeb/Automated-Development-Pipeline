@@ -19,7 +19,7 @@ Takes an issue to a live release with AI doing the work and a person making the 
 
 - Only the repository owner can start a build, and only from an issue they wrote.
 - The AI never holds a key that can change the repository. It hands over a patch, and a separate job checks and publishes it.
-- Codex on the owner's computer works in its own copy of the project. It cannot read the owner's other files, use the internet, or use their sign-ins or saved permissions. The program that started it checks the changes and opens the pull request.
+- Codex on the owner's computer works in its own copy of the project. It cannot read the owner's other files, use the internet, or use their sign-ins or saved permissions. The program that started it checks the changes, opens the pull request, and has Codex fix what Claude's review and the tests find.
 - Automatic fixes stop after three rounds, when Claude has a question, or when the owner adds the `needs-owner` label. They never merge anything.
 - The bot cannot change workflows, AI instructions, or anything else in `.github/`.
 - There are no secrets here. Each project keeps its own in a GitHub environment that only its `main` branch can use.

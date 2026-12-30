@@ -1,0 +1,131 @@
+// Decisions and wording for fixing Codex's pull requests on the owner's computer. No
+// network access, so it can be tested. Claude's pull requests use fix-loop-lib.mjs.
+import { changesPackages } from "./ai-build-lib.mjs";
+import { codexBranch, MARK, onlyEditedBy, SELF } from "./codex-build-lib.mjs";
+import { ownProblems, ownReview } from "./fix-loop-lib.mjs";
+import { MAX_ROUNDS } from "./limits.mjs";
+
+const ROUND = `${MARK}\n<!-- pipeline:codex-fix -->`;
+const ACTIONS = "github-actions[bot]";
+
+/** The issue a pull request of this program belongs to, or undefined for any other. */
+export function codexIssueFor({ base, head, user }, { repo, owner }) {
+  const issue = Number(/^codex\/issue-(\d+)$/.exec(head.ref)?.[1]);
+  const own =
+    issue &&
+    head.ref === codexBranch(issue) &&
+    base.ref === "main" &&
+    head.repo?.full_name === repo &&
+    user.login === owner;
+  return own ? issue : undefined;
+}
+
+/** A pull request's comments, with everything that shows who wrote them. */
+export const COMMENTS_QUERY = `
+  query($owner: String!, $name: String!, $number: Int!) {
+    repository(owner: $owner, name: $name) {
+      pullRequest(number: $number) {
+        comments(last: 100) {
+          nodes {
+            body
+            author { __typename login }
+            userContentEdits(first: 100) { totalCount nodes { editor { login } } }
+          }
+        }
+      }
+    }
+  }`;
+
+/**
+ * The comments that only the owner, this program, or this repository's own workflows
+ * wrote. Collaborators can edit anyone's comments, so edited ones are left out.
+ */
+export const readComments = (nodes, owner) =>
+  nodes
+    .filter(
+      ({ author, userContentEdits }) =>
+        author &&
+        (author.login === owner ||
+          (author.__typename === "Bot" && author.login === "github-actions")) &&
+        onlyEditedBy(author.login, userContentEdits),
+    )
+    .map(({ author, body }) => {
+      if (author.login !== owner) return { author: ACTIONS, body };
+      return { author: body.startsWith(MARK) ? SELF : owner, body };
+    });
+
+export const countCodexRounds = (comments) =>
+  comments.filter(
+    ({ author, body }) => author === SELF && body.startsWith(ROUND),
+  ).length;
+
+/**
+ * What to do about one of this program's pull requests now: "wait" for results, "fix"
+ * it, "stop" and hand over to the owner, or "nothing". Codex may also have reviewed
+ * it, but only the review by the AI that did not write it counts.
+ */
+export function decideCodexFix({
+  pull,
+  comments,
+  files,
+  pushed,
+  checks,
+  aiTest,
+  usesAiTest,
+}) {
+  const nothing = (reason) => ({ action: "nothing", reason });
+  const wait = (reason) => ({ action: "wait", reason });
+  const head = pull.head.sha;
+  if (pull.state !== "open") return nothing("it is closed");
+  if (pull.draft) return nothing("it is a draft");
+  if (pull.labels.some(({ name }) => name === "needs-owner")) {
+    return nothing("it is waiting for the owner");
+  }
+  if (!checks) return wait("the checks are not done");
+  const review = ownReview(comments, head);
+  // The review and the AI test only start when the checks have passed.
+  if (checks.passed && !review) return wait("the AI review is not done");
+  if (checks.passed && usesAiTest && (!aiTest || aiTest.state === "pending")) {
+    return wait("the AI test is not done");
+  }
+
+  const reasons = ownProblems({ checks, review, aiTest });
+  if (reasons.length === 0) return nothing("nothing needs a fix");
+  const stop = (reason) => ({ action: "stop", reason, reasons });
+  // Anyone who can push could otherwise have their code run on the owner's computer.
+  if (!pushed.includes(head)) {
+    return stop("It has changes that this program did not make.");
+  }
+  if (changesPackages(files)) {
+    return stop("It changes which packages are installed.");
+  }
+  const rounds = countCodexRounds(comments);
+  if (rounds >= MAX_ROUNDS) return stop(`${MAX_ROUNDS} fixes are done.`);
+  return {
+    action: "fix",
+    reason: "it has problems",
+    reasons,
+    round: rounds + 1,
+  };
+}
+
+/** What Codex is asked to do. */
+export const fixRequestFor = (reasons) =>
+  `${reasons.join(" ")} Fix the cause of every problem listed here. If the checks failed, run them all first to see why.`;
+
+/** The comment before each fix. Counting these is what limits the fixes. */
+export const formatCodexRound = ({ round, reasons }) =>
+  [
+    ROUND,
+    `**Automatic fix ${round} of ${MAX_ROUNDS}.** ${reasons.join(" ")}`,
+    "Codex is working on it on the owner's computer.",
+    "<sub>To stop automatic fixes here, add the `needs-owner` label.</sub>",
+  ].join("\n\n");
+
+export const formatCodexStop = ({ reason, reasons }) =>
+  [
+    MARK,
+    "### Codex will not fix this by itself",
+    `${reasons.join(" ")} ${reason}`,
+    "**Next:** change it by hand, or close this, make the issue clearer, and add the build label again.",
+  ].join("\n\n");
