@@ -85,8 +85,10 @@ describe("protectedFiles", () => {
       ".mcp.json",
       "AGENTS.md",
       "src/CLAUDE.md",
+      "docs/memory/LIMITS.md",
     ];
-    expect(protectedFiles([...refused, "src/app/page.tsx"])).toEqual(refused);
+    const allowed = ["src/app/page.tsx", "docs/memory/LESSONS.md"];
+    expect(protectedFiles([...refused, ...allowed])).toEqual(refused);
   });
 });
 

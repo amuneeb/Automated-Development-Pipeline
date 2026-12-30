@@ -54,7 +54,8 @@ before the change and the request does not mention it; that is not a failure.
 
 One entry per item and page or group of pages that behaved the same:
 
-- `item`: what was asked for, in a few words
+- `item`: what was asked for, in a few words, starting with its number if it has one,
+  such as `R1: ...`
 - `where`: the page, width, and mode
 - `result`: `pass` only if you did it and saw it work; `fail` if it did not; or
   `not_tested` with the reason, for example for items about code or automated tests

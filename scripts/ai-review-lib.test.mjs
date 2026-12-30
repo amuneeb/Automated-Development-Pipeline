@@ -72,7 +72,7 @@ describe("isInstructions", () => {
 describe("reviewedCommits", () => {
   it("counts only comments this workflow posted", () => {
     const body = formatComment({
-      review: { summary: "Fine", findings: [] },
+      review: { summary: "Fine", requirements: [], findings: [] },
       reviewer: "Codex",
       head,
       number: 1,
@@ -86,6 +86,8 @@ describe("reviewedCommits", () => {
     ).toEqual([head]);
   });
 });
+
+const met = { id: "R1", status: "met", evidence: "src/a.ts" };
 
 describe("parseReview", () => {
   it("rejects anything outside the agreed format", () => {
@@ -101,7 +103,11 @@ describe("parseReview", () => {
     ).toThrow();
   });
   it("accepts a valid review", () => {
-    const review = { summary: "One bug", findings: [finding] };
+    const review = {
+      summary: "One bug",
+      requirements: [met],
+      findings: [finding],
+    };
     expect(parseReview(JSON.stringify(review))).toEqual(review);
   });
 });
@@ -110,9 +116,12 @@ describe("passes", () => {
   it("fails only on critical and major findings", () => {
     const withSeverity = (severity) => ({
       summary: "",
+      requirements: [],
       findings: [{ ...finding, severity }],
     });
-    expect(passes({ summary: "", findings: [] })).toBe(true);
+    expect(passes({ summary: "", requirements: [met], findings: [] })).toBe(
+      true,
+    );
     expect(passes(withSeverity("minor"))).toBe(true);
     expect(passes(withSeverity("major"))).toBe(false);
     expect(passes(withSeverity("critical"))).toBe(false);
@@ -124,6 +133,7 @@ describe("formatComment", () => {
     const comment = formatComment({
       review: {
         summary: "Hi @someone <b>x</b> ![i](https://example.com/i.png)",
+        requirements: [],
         findings: [finding, { ...finding, severity: "critical", line: 0 }],
       },
       reviewer: "Codex",
@@ -138,5 +148,43 @@ describe("formatComment", () => {
     expect(comment).not.toContain("@someone");
     expect(comment).not.toContain("<b>");
     expect(comment).not.toContain("![");
+  });
+});
+
+describe("requirements", () => {
+  const review = {
+    summary: "Not finished",
+    requirements: [
+      met,
+      { id: "R2", status: "not_met", evidence: "Nothing\ndoes <b>this</b>" },
+    ],
+    findings: [],
+  };
+
+  it("fails the review when one is not met, even without a finding", () => {
+    expect(passes(review)).toBe(false);
+    const [first] = review.requirements;
+    const unclear = { ...first, id: "R2", status: "unclear" };
+    expect(passes({ ...review, requirements: [first, unclear] })).toBe(true);
+  });
+
+  it("refuses an unknown result", () => {
+    const wrong = [{ ...met, status: "toString" }];
+    expect(() =>
+      parseReview(JSON.stringify({ ...review, requirements: wrong })),
+    ).toThrow();
+    expect(() =>
+      parseReview(JSON.stringify({ summary: "", findings: [] })),
+    ).toThrow();
+  });
+
+  it("shows each result", () => {
+    const comment = formatComment({
+      ...{ review, reviewer: "Codex", head: "a".repeat(40), number: 1 },
+    });
+    expect(comment).toContain("changes needed");
+    expect(comment).toContain("**Requirements: 1 of 2 met**");
+    expect(comment).toContain("- **R1: Met.** src/a.ts");
+    expect(comment).toContain("- **R2: Not met.** Nothing does &lt;b>this");
   });
 });

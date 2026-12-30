@@ -4,6 +4,7 @@ import { MAX_REVIEWS } from "./limits.mjs";
 
 const BLOCKING = new Set(["critical", "major"]);
 const SEVERITIES = ["critical", "major", "minor"];
+const STATUSES = { not_met: "Not met", unclear: "Unclear", met: "Met" };
 const MARKER = /^<!-- ai-review commit=([0-9a-f]{40}) -->/;
 
 /** Commits already reviewed, from the comments this workflow posted. */
@@ -46,6 +47,12 @@ export function parseReview(text) {
   const review = JSON.parse(text);
   const valid =
     typeof review?.summary === "string" &&
+    Array.isArray(review.requirements) &&
+    review.requirements.every(
+      ({ id, status, evidence }) =>
+        Object.hasOwn(STATUSES, status) &&
+        [id, evidence].every((value) => typeof value === "string"),
+    ) &&
     Array.isArray(review.findings) &&
     review.findings.every(
       (finding) =>
@@ -60,7 +67,10 @@ export function parseReview(text) {
 }
 
 export function passes(review) {
-  return !review.findings.some((finding) => BLOCKING.has(finding.severity));
+  return !(
+    review.findings.some(({ severity }) => BLOCKING.has(severity)) ||
+    review.requirements.some(({ status }) => status === "not_met")
+  );
 }
 
 /** Makes AI-written text safe to post: no mentions, HTML, or remote images. */
@@ -76,6 +86,7 @@ export function formatComment({ review, reviewer, head, number }) {
   const findings = [...review.findings].sort(
     (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
   );
+  const oneLine = (text) => clean(text).replace(/\s+/g, " ");
   const lines = [
     `<!-- ai-review commit=${head} -->`,
     `### AI review by ${reviewer}: ${passes(review) ? "passed" : "changes needed"}`,
@@ -83,6 +94,18 @@ export function formatComment({ review, reviewer, head, number }) {
     clean(review.summary),
     "",
   ];
+  if (review.requirements.length > 0) {
+    const met = review.requirements.filter(({ status }) => status === "met");
+    lines.push(
+      `**Requirements: ${met.length} of ${review.requirements.length} met**`,
+      "",
+      ...review.requirements.map(
+        ({ id, status, evidence }) =>
+          `- **${oneLine(id)}: ${STATUSES[status]}.** ${oneLine(evidence)}`,
+      ),
+      "",
+    );
+  }
   for (const { severity, file, line, problem, fix } of findings) {
     const place = `${file.replace(/[`\s]+/g, " ").trim()}${line > 0 ? `:${line}` : ""}`;
     lines.push(

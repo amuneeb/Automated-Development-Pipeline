@@ -9,7 +9,7 @@ export const BUILD_LABELS = ["build", "build:claude"];
 
 /** Files the builder may never change, whatever the issue says. */
 const PROTECTED =
-  /^(\.github|\.claude)\/|^\.mcp\.json$|(^|\/)(AGENTS|CLAUDE)(\.local)?\.md$/i;
+  /^(\.github|\.claude)\/|^\.mcp\.json$|^docs\/memory\/LIMITS\.md$|(^|\/)(AGENTS|CLAUDE)(\.local)?\.md$/i;
 
 /** Files that decide which packages are installed. */
 const PACKAGES = /(^|\/)(package(-lock)?\.json|\.npmrc)$/i;
