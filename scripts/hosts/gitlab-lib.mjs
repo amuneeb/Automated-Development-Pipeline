@@ -107,14 +107,15 @@ export function readChecks(pipeline, head, jobs) {
   if (pipeline.status === "success") return { passed: true, failedSteps: [] };
   // Stopped by hand or waiting for a person, so it says nothing about the code.
   if (pipeline.status !== "failed") return undefined;
-  return {
-    passed: false,
-    failedSteps: jobs()
-      .filter(({ status, allow_failure: allowed }) => {
-        return status === "failed" && !allowed;
-      })
-      .map(({ name }) => name),
-  };
+  const failedSteps = jobs()
+    .filter(
+      ({ status, allow_failure: allowed }) => status === "failed" && !allowed,
+    )
+    .map(({ name }) => name);
+  // GitLab could not start the checks, for example because the account is not verified.
+  // Only the owner can solve that, so it must not start a fix.
+  if (failedSteps.length === 0) return undefined;
+  return { passed: false, failedSteps };
 }
 
 const matches = (pattern, branch) =>

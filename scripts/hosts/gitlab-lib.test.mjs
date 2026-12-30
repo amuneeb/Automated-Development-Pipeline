@@ -130,6 +130,10 @@ describe("readChecks", () => {
     expect(read("success", "b".repeat(40))).toBeUndefined();
     expect(readChecks(null, HEAD, jobs)).toBeUndefined();
   });
+  it("does not blame the code when GitLab could not start the checks", () => {
+    const failed = { status: "failed", sha: HEAD };
+    expect(readChecks(failed, HEAD, () => [])).toBeUndefined();
+  });
 });
 
 describe("checkProtection", () => {
