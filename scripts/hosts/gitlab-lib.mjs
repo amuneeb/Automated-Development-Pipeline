@@ -146,12 +146,22 @@ const matches = (pattern, branch) =>
   ).test(branch);
 
 /**
- * Throws unless a branch can only change through a merge request. When several rules
- * cover it, GitLab's documentation does not say which wins, so all of them must.
+ * Throws unless a branch can only change through a merge request that the owner merges.
+ * GitLab's free plan cannot require an approval, so whoever may merge could let in their
+ * own change. When several rules cover the branch, GitLab's documentation does not say
+ * which wins, so all of them must do this.
  */
-export function checkProtection(rules, branch) {
+export function checkProtection(rules, branch, { ownerId, members }) {
+  const alone = !members.some(
+    ({ id, access_level: level }) => id !== ownerId && level >= 40,
+  );
+  const onlyOwner = ({
+    access_level: level,
+    user_id: user,
+    group_id: group,
+  }) =>
+    user ? user === ownerId : !group && (level === 0 || (level >= 40 && alone));
   const own = rules.filter(({ name }) => matches(name, branch));
-  // GitLab's free plan cannot require an approval, so only maintainers may merge.
   const closed = ({
     push_access_levels: push,
     merge_access_levels: merge,
@@ -160,10 +170,10 @@ export function checkProtection(rules, branch) {
     !force &&
     push.length > 0 &&
     push.every(({ access_level: level }) => level === 0) &&
-    merge.every(({ access_level: level }) => level === 0 || level >= 40);
+    merge.every(onlyOwner);
   if (own.length === 0 || !own.every(closed)) {
     throw new SettingsError(
-      `Someone could push to \`${branch}\` without a review. In GitLab, under Settings, Repository, Protected branches, protect it with "Allowed to push and merge" set to "No one" and "Allowed to merge" set to "Maintainers".`,
+      `Someone else could change \`${branch}\` without a review. In GitLab, under Settings, Repository, Protected branches, protect it with "Allowed to push and merge" set to "No one" and "Allowed to merge" set to "Maintainers", and make sure that nobody else is a maintainer or owner of the project.`,
     );
   }
 }

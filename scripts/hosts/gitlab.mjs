@@ -94,7 +94,10 @@ export function connect({ host, repo, run, env }) {
         throw new SettingsError(`There is no branch \`${branch}\` on GitLab.`);
       }
       if (branch !== settings.default_branch) {
-        checkProtection(getAll("protected_branches"), branch);
+        checkProtection(getAll("protected_branches"), branch, {
+          ownerId: id,
+          members: getAll("members/all"),
+        });
       }
       return commit;
     },

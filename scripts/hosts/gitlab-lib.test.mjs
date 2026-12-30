@@ -162,7 +162,10 @@ describe("checkProtection", () => {
     merge_access_levels: [{ access_level: merge }],
     push_access_levels: levels.map((access_level) => ({ access_level })),
   });
-  const check = (...rules) => checkProtection(rules, "release/2");
+  const owner = { id: 5, access_level: 50 };
+  const among = (members, ...rules) =>
+    checkProtection(rules, "release/2", { ownerId: 5, members });
+  const check = (...rules) => among([owner], ...rules);
   it("accepts a branch that nobody can push to", () => {
     expect(() => check(rule("release/2", [0]))).not.toThrow();
     expect(() => check(rule("release/*", [0]))).not.toThrow();
@@ -177,6 +180,20 @@ describe("checkProtection", () => {
     ["a rule names nobody", [rule("release/2", [])]],
   ])("refuses it when %s", (_, rules) => {
     expect(() => check(...rules)).toThrow(SettingsError);
+  });
+  it("needs the owner to be the only one who can merge", () => {
+    const open = rule("release/2", [0]);
+    const developer = { id: 6, access_level: 30 };
+    const maintainer = { id: 7, access_level: 40 };
+    expect(() => among([owner, developer], open)).not.toThrow();
+    expect(() => among([owner, maintainer], open)).toThrow(SettingsError);
+    const only = (level) => ({ ...open, merge_access_levels: [level] });
+    const named = only({ access_level: 40, user_id: 5 });
+    expect(() => among([owner, maintainer], named)).not.toThrow();
+    const other = only({ access_level: 40, user_id: 7 });
+    expect(() => among([owner], other)).toThrow(SettingsError);
+    const group = only({ access_level: 40, group_id: 9 });
+    expect(() => among([owner], group)).toThrow(SettingsError);
   });
 });
 

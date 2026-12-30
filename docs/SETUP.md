@@ -130,7 +130,7 @@ GitLab runs the project's own checks. Everything else runs on the owner's comput
 
 1. Copy `templates/` without its `.github` folder, then everything in `templates-gitlab/`. Fit `.gitlab-ci.yml` to the project, and set the choices in `.gitlab/factory.yml`. They mean the same as in "Branches and AIs" above.
 2. Create the labels in section 2 in GitLab.
-3. Protect the default branch and every branch the work goes to. Set "Allowed to push and merge" to "No one", and "Allowed to merge" to "Maintainers". The pipeline refuses any branch other than the default one that is not protected this way. Under Merge requests, require that pipelines succeed.
+3. Protect the default branch and every branch the work goes to. Set "Allowed to push and merge" to "No one", and "Allowed to merge" to "Maintainers". The pipeline refuses any branch other than the default one that is not protected this way, or that anyone but the owner could merge into. GitLab's free plan cannot require an approval, so let nobody else be a maintainer or owner of the project. Under Merge requests, require that pipelines succeed.
 4. **Owner:** install [glab](https://gitlab.com/gitlab-org/cli), GitLab's own command line program, and sign in with `glab auth login`. The pipeline treats this account as the owner. GitLab asks new accounts to verify who they are before it runs any checks; until then, each merge request waits.
 5. **Owner:** if Claude builds or reviews, sign it in for this program alone. It then sees none of the owner's own settings. The folder is `%LOCALAPPDATA%\software-factory\claude`; run `claude auth login` with `CLAUDE_CONFIG_DIR` set to it.
 6. Write an issue as the owner, add `build`, `build:claude`, or `build:codex`, then run:
