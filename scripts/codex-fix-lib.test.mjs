@@ -6,6 +6,7 @@ import {
   decideCodexFix,
   formatCodexRound,
   formatCodexStop,
+  onlyOwnerResumed,
   readComments,
 } from "./codex-fix-lib.mjs";
 import { MAX_ROUNDS } from "./limits.mjs";
@@ -29,6 +30,7 @@ const broken = {
   pull,
   comments: [review("changes needed")],
   files: ["src/a.ts"],
+  onlyOwner: true,
   pushed: [HEAD],
   rounds: 0,
   checks: passed,
@@ -98,6 +100,26 @@ describe("readComments", () => {
   });
 });
 
+describe("onlyOwnerResumed", () => {
+  const removed = (login, name = "needs-owner") => ({
+    actor: { login },
+    label: { name },
+  });
+  const check = (nodes, filteredCount = nodes.length) =>
+    onlyOwnerResumed({ filteredCount, nodes }, "o");
+
+  it("lets only the owner take a pull request back", () => {
+    expect(check([])).toBe(true);
+    expect(check([removed("o"), removed("x", "other")])).toBe(true);
+    expect(check([removed("x")])).toBe(false);
+    expect(check([removed("x"), removed("o")])).toBe(false);
+  });
+
+  it("says no when it cannot see every removal", () => {
+    expect(check([removed("o")], 101)).toBe(false);
+  });
+});
+
 describe("decideCodexFix", () => {
   it("fixes what Claude's review found", () => {
     expect(decide()).toMatchObject({
@@ -138,6 +160,7 @@ describe("decideCodexFix", () => {
 
   it.each([
     ["nothing is wrong", { comments: [review("passed")] }],
+    ["someone else took it from the owner", { onlyOwner: false }],
     ["it is closed", { pull: { ...pull, state: "closed" } }],
     ["it is a draft", { pull: { ...pull, draft: true } }],
     [

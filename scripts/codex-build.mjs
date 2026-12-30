@@ -47,11 +47,12 @@ import {
 import { getAiTest, getChecks } from "./checks.mjs";
 import {
   codexIssueFor,
-  COMMENTS_QUERY,
   decideCodexFix,
   fixRequestFor,
   formatCodexRound,
   formatCodexStop,
+  onlyOwnerResumed,
+  PULL_QUERY,
   readComments,
 } from "./codex-fix-lib.mjs";
 
@@ -169,9 +170,6 @@ function takeLock() {
 /** The owner's request, read in one go so nobody can change it after the check. */
 const getRequest = (number) =>
   readRequest(query(REQUEST_QUERY, number).issue, owner);
-
-const getPullComments = (number) =>
-  readComments(query(COMMENTS_QUERY, number).pullRequest.comments.nodes, owner);
 
 /**
  * Makes a new copy of main, with its packages. For a fix, it is the commit of main that
@@ -409,7 +407,11 @@ function fixOne(pulls) {
   );
   for (const { number, issueNumber } of pulls) {
     const pull = getInRepo(`pulls/${number}`);
-    const comments = getPullComments(number);
+    const { comments: all, timelineItems } = query(
+      PULL_QUERY,
+      number,
+    ).pullRequest;
+    const comments = readComments(all.nodes, owner);
     const { action, reason, reasons, round } = decideCodexFix({
       pull,
       comments,
@@ -417,6 +419,7 @@ function fixOne(pulls) {
         ({ filename, previous_filename: old }) =>
           old ? [filename, old] : [filename],
       ),
+      onlyOwner: onlyOwnerResumed(timelineItems, owner),
       pushed: readLines(pushedFile),
       rounds: readLines(fixesFile).filter((line) => line === String(number))
         .length,

@@ -77,7 +77,7 @@ npm ci
 node scripts/codex-build.mjs OWNER/REPO
 ```
 
-Each run does one thing: it fixes a pull request that Codex built, or else builds the oldest waiting issue. If Codex has a question or cannot finish, it comments on the issue or pull request and adds `needs-owner`. On a pull request, answer in a comment, then remove that label.
+Each run does one thing: it fixes a pull request that Codex built, or else builds the oldest waiting issue. If Codex has a question or cannot finish, it comments on the issue or pull request and adds `needs-owner`. On a pull request, answer in a comment, then remove that label. If anyone else ever removes it, Codex stops working on that pull request.
 
 A fix starts once the checks, Claude's review, and the AI test are done and one of them found a problem. After three fixes, the owner decides. `/fix` does not work on Codex's pull requests.
 

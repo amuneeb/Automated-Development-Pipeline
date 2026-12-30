@@ -19,11 +19,15 @@ export function codexIssueFor({ base, head, user }, { repo, owner }) {
   return own ? issue : undefined;
 }
 
-/** A pull request's comments, with everything that shows who wrote them. */
-export const COMMENTS_QUERY = `
+/** A pull request's comments and removed labels, with who was behind each. */
+export const PULL_QUERY = `
   query($owner: String!, $name: String!, $number: Int!) {
     repository(owner: $owner, name: $name) {
       pullRequest(number: $number) {
+        timelineItems(last: 100, itemTypes: [UNLABELED_EVENT]) {
+          filteredCount
+          nodes { ... on UnlabeledEvent { actor { login } label { name } } }
+        }
         comments(last: 100) {
           nodes {
             body
@@ -53,6 +57,13 @@ export const readComments = (nodes, owner) =>
       return { author: body.startsWith(MARK) ? SELF : owner, body };
     });
 
+/** Whether only the owner ever took the pull request back from "needs-owner". */
+export const onlyOwnerResumed = ({ filteredCount, nodes }, owner) =>
+  filteredCount === nodes.length &&
+  nodes
+    .filter(({ label }) => label.name === "needs-owner")
+    .every(({ actor }) => actor?.login === owner);
+
 /**
  * What to do about one of this program's pull requests now: "wait" for results, "fix"
  * it, "stop" and hand over to the owner, or "nothing". Codex may also have reviewed
@@ -62,6 +73,7 @@ export function decideCodexFix({
   pull,
   comments,
   files,
+  onlyOwner,
   pushed,
   rounds,
   checks,
@@ -75,6 +87,9 @@ export function decideCodexFix({
   if (pull.draft) return nothing("it is a draft");
   if (pull.labels.some(({ name }) => name === "needs-owner")) {
     return nothing("it is waiting for the owner");
+  }
+  if (!onlyOwner) {
+    return nothing("someone else removed the owner's label");
   }
   if (!checks) return wait("the checks are not done");
   const review = ownReview(comments, head);
