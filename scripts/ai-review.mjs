@@ -18,7 +18,7 @@ import { MAX_REVIEWS } from "./limits.mjs";
 import { getSettings, trustedCommit } from "./project.mjs";
 import {
   authorOf,
-  isCovered,
+  findPull,
   requestedIn,
   reviewerFor,
 } from "./project-lib.mjs";
@@ -61,15 +61,11 @@ function prepare() {
     throw new Error("Enter the pull request's number.");
   }
   const settings = getSettings(gh, repo);
-  const open = pages(`repos/${repo}/pulls?state=open&per_page=100`).filter(
-    (candidate) => isCovered(candidate, settings),
-  );
-  const pull = open.find((candidate) =>
-    manual
-      ? candidate.number === Number(env.PR_INPUT)
-      : candidate.head.sha === env.HEAD_SHA,
-  );
-  if (!pull || pull.head.repo?.full_name !== repo) {
+  const pull = findPull(pages(`repos/${repo}/pulls?state=open&per_page=100`), {
+    ...{ repo, settings, head: env.HEAD_SHA },
+    number: manual ? Number(env.PR_INPUT) : undefined,
+  });
+  if (!pull) {
     console.log("No open pull request from this repository to review.");
     output({ action: "skip" });
     return;

@@ -187,3 +187,24 @@ export function isReviewed(rules) {
 export const isCovered = ({ base, labels }, settings) =>
   [settings.default_branch, settings.merge_into].includes(base.ref) ||
   labels.some(({ name }) => /^author:(claude|codex)$/.test(name));
+
+/**
+ * The open pull request with this number, or else with this latest commit, if the
+ * pipeline looks after it. A review or test result belongs to a commit, so two pull
+ * requests from this repository may not share one: the result could be about the other.
+ */
+export function findPull(pulls, { repo, settings, number, head }) {
+  const own = pulls.filter((pull) => pull.head.repo?.full_name === repo);
+  const pull = own.find(
+    (candidate) =>
+      isCovered(candidate, settings) &&
+      (number ? candidate.number === number : candidate.head.sha === head),
+  );
+  const same = own.filter(({ head: { sha } }) => sha === pull?.head.sha);
+  if (same.length > 1) {
+    throw new Error(
+      `Pull requests ${same.map((one) => one.number).join(" and ")} have the same latest commit. Close one of them, or add a commit to it.`,
+    );
+  }
+  return pull;
+}

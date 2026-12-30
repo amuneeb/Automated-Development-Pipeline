@@ -4,6 +4,7 @@ import { protectedFiles } from "./ai-build-lib.mjs";
 import {
   authorOf,
   branchesFor,
+  findPull,
   isCovered,
   isReviewed,
   linkedIssue,
@@ -227,5 +228,31 @@ describe("isCovered", () => {
     expect(check("develop")).toBe(true);
     expect(check("other")).toBe(false);
     expect(check("other", "author:claude")).toBe(true);
+  });
+});
+
+describe("findPull", () => {
+  const pull = (number, sha, change) => ({
+    ...{ number, base: { ref: "main" }, labels: [] },
+    head: { sha, repo: { full_name: "o/site" } },
+    ...change,
+  });
+  const find = (pulls, wanted) =>
+    findPull(pulls, { repo: "o/site", settings: settings(), ...wanted })
+      ?.number;
+  const copy = { head: { sha: "a", repo: { full_name: "x/site" } } };
+  it("finds it by number or by commit, in this repository only", () => {
+    const pulls = [pull(9, "a", copy), pull(1, "a"), pull(2, "b")];
+    expect(find(pulls, { head: "a" })).toBe(1);
+    expect(find(pulls, { number: 2, head: "a" })).toBe(2);
+    expect(find(pulls, { number: 9 })).toBeUndefined();
+    expect(find(pulls, { head: "c" })).toBeUndefined();
+    const other = [pull(3, "c", { base: { ref: "old" } })];
+    expect(find(other, { head: "c" })).toBeUndefined();
+  });
+  it("refuses two that share a commit, whatever they merge into", () => {
+    const pulls = [pull(1, "a"), pull(2, "a", { base: { ref: "old" } })];
+    expect(() => find(pulls, { head: "a" })).toThrow("1 and 2");
+    expect(() => find(pulls, { number: 1 })).toThrow("1 and 2");
   });
 });

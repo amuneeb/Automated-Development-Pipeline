@@ -16,7 +16,7 @@ import {
 } from "./ai-test-lib.mjs";
 import { MAX_TESTS } from "./limits.mjs";
 import { getSettings } from "./project.mjs";
-import { isCovered, requestedIn } from "./project-lib.mjs";
+import { findPull, requestedIn } from "./project-lib.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;
@@ -47,14 +47,11 @@ function prepare() {
     throw new Error("Enter the pull request's number.");
   }
   const settings = getSettings(gh, repo);
-  const pull = pages(`repos/${repo}/pulls?state=open&per_page=100`)
-    .filter((candidate) => isCovered(candidate, settings))
-    .find((candidate) =>
-      manual
-        ? candidate.number === Number(env.PR_INPUT)
-        : candidate.head.sha === env.HEAD_SHA,
-    );
-  if (!pull || pull.head.repo?.full_name !== repo) {
+  const pull = findPull(pages(`repos/${repo}/pulls?state=open&per_page=100`), {
+    ...{ repo, settings, head: env.HEAD_SHA },
+    number: manual ? Number(env.PR_INPUT) : undefined,
+  });
+  if (!pull) {
     console.log("No open pull request from this repository to test.");
     output({ action: "skip" });
     return;
