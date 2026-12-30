@@ -124,7 +124,7 @@ A fix starts once the checks, the project's review, and the AI test are done and
 
 ## Projects on GitLab
 
-This is new and has not been tried on a real GitLab project yet.
+This is new. It has been tried on one small project on GitLab.com.
 
 GitLab runs the project's own checks. Everything else runs on the owner's computer, with `scripts/local.mjs`: Claude or Codex builds, the reviewer the project chose reviews, and problems go back to the builder, three times at most. No AI's key is ever stored in GitLab. Each run does one thing, so run it from a scheduled task.
 
@@ -141,7 +141,7 @@ node scripts/local.mjs gitlab.com/GROUP/PROJECT
 
 What is different from GitHub:
 
-- Claude cannot run commands here, because it cannot isolate them on Windows. It relies on the project's checks to find failures. Codex can run them.
+- Claude cannot run commands here, because it cannot isolate them on Windows. It relies on the project's checks to find failures, and gets the end of their log to fix them. Keep secrets out of that log. Codex can run the checks itself.
 - There is no AI test in a browser, and no release, rollback, or monitoring. The project's own setup does those.
 - Nothing holds a merge request back for `needs-manual-test`. The owner checks that before merging. GitLab's free plan cannot require an approval either.
 - `/fix` does not work. Answer in a comment, then remove `needs-owner`.
