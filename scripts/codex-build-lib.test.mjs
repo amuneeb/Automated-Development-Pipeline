@@ -18,6 +18,7 @@ import {
   LABEL,
   linkedFiles,
   MARK,
+  outsidePackages,
   personalInstructions,
   pickIssue,
   readRequest,
@@ -202,6 +203,32 @@ test("installs with the npm that came with Node, by its full path", () => {
   expect(() =>
     installArguments({ node, gitPath: "g", exists: () => false }),
   ).toThrow(BuildError);
+});
+
+test("finds packages that come from outside the project", () => {
+  const packages = {
+    "": { name: "project" },
+    "node_modules/a": { resolved: "https://registry.npmjs.org/a.tgz" },
+    "node_modules/a/node_modules/b": { inBundle: true },
+    "node_modules/tool": { resolved: "packages/tool", link: true },
+    "packages/tool": {},
+  };
+  expect(outsidePackages({ packages })).toEqual([]);
+  expect(outsidePackages({})).toEqual([]);
+  for (const resolved of [
+    "file:../../private",
+    "../private",
+    "C:\\private",
+    "/private",
+    "git+ssh://git@example.com/a.git",
+  ]) {
+    expect(
+      outsidePackages({ packages: { "node_modules/x": { resolved } } }),
+    ).toEqual(["node_modules/x"]);
+  }
+  expect(outsidePackages({ packages: { "../private": {} } })).toEqual([
+    "../private",
+  ]);
 });
 
 test("finds the owner's personal instructions", () => {

@@ -198,6 +198,25 @@ export function installArguments({ node, gitPath, exists = existsSync }) {
   ];
 }
 
+/**
+ * Packages that would not come from a web address or from inside the project. npm
+ * could copy the owner's other files in with them.
+ */
+export const outsidePackages = ({ packages = {} }) =>
+  Object.entries(packages)
+    .filter(([path, { resolved }]) => {
+      const inProject = (place) =>
+        !/^([a-z][\w+.-]*:|[\\/])/i.test(place) &&
+        !place.split(/[\\/]/).includes("..");
+      return (
+        !inProject(path) ||
+        (resolved !== undefined &&
+          !resolved.startsWith("https://") &&
+          !inProject(resolved))
+      );
+    })
+    .map(([path]) => path);
+
 /** What programs need to run. Anything else could be a secret, whatever its name. */
 const ALLOWED_VARIABLES = new Set([
   ...["PATH", "PATHEXT", "SHELL", "COMSPEC", "PSMODULEPATH", "TERM", "OS"],

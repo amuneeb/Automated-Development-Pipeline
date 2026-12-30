@@ -31,6 +31,7 @@ import {
   LABEL,
   linkedFiles,
   MARK,
+  outsidePackages,
   personalInstructions,
   pickIssue,
   readRequest,
@@ -154,6 +155,21 @@ function build(request) {
   }
   mkdirSync(temporary);
   remoteGit("clone", "--quiet", "--branch", "main", REMOTE, folder);
+  // npm would use this file instead of the one checked below.
+  if (existsSync(join(folder, "npm-shrinkwrap.json"))) {
+    throw new BuildError(
+      "Projects with npm-shrinkwrap.json are not supported.",
+    );
+  }
+  // npm ci refuses to run when this file does not match package.json.
+  const outside = outsidePackages(
+    JSON.parse(readFileSync(join(folder, "package-lock.json"), "utf8")),
+  );
+  if (outside.length > 0) {
+    throw new BuildError(
+      `The project installs packages from outside itself: ${outside.slice(0, 5).join(", ")}.`,
+    );
+  }
   execFileSync(
     process.execPath,
     installArguments({ node: process.execPath, gitPath: findGit() }),
@@ -221,6 +237,9 @@ function publish(issue, result) {
     throw new BuildError(
       "Codex reported a finished build but changed nothing.",
     );
+  }
+  if (files.some((file) => file.split("/").includes("node_modules"))) {
+    throw new BuildError("The change includes installed packages.");
   }
   const linked = linkedFiles(folder, files);
   if (linked.length > 0) {
