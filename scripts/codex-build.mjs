@@ -1,7 +1,7 @@
 // Builds the owner's oldest "build:codex" issue with Codex, on the owner's computer.
 // Usage: node codex-build.mjs OWNER/REPO [--issue NUMBER]
 // Codex only edits files. This program commits them and opens the pull request.
-import { execFileSync, execSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -27,6 +27,7 @@ import {
   codexBranch,
   failureMessage,
   hideHome,
+  installArguments,
   LABEL,
   linkedFiles,
   MARK,
@@ -111,6 +112,13 @@ function findCodex() {
   return path;
 }
 
+function findGit() {
+  const search = process.platform === "win32" ? "where.exe" : "which";
+  return execFileSync(search, ["git"], { ...options, cwd: home, env: safeEnv })
+    .split(/\r?\n/)[0]
+    .trim();
+}
+
 function takeLock() {
   mkdirSync(home, { recursive: true });
   const limit = BUILD_LIMIT + 2 * SETUP_LIMIT;
@@ -146,13 +154,11 @@ function build(request) {
   }
   mkdirSync(temporary);
   remoteGit("clone", "--quiet", "--branch", "main", REMOTE, folder);
-  // Packages may bring their own setup scripts, which would run outside the sandbox.
-  execSync("npm ci --ignore-scripts --no-audit --no-fund", {
-    ...options,
-    cwd: folder,
-    env: safeEnv,
-    timeout: SETUP_LIMIT,
-  });
+  execFileSync(
+    process.execPath,
+    installArguments({ node: process.execPath, gitPath: findGit() }),
+    { ...options, cwd: folder, env: safeEnv, timeout: SETUP_LIMIT },
+  );
 
   mkdirSync(join(folder, ".pipeline"));
   writeFileSync(

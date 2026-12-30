@@ -14,6 +14,7 @@ import {
   codexArguments,
   failureMessage,
   hideHome,
+  installArguments,
   LABEL,
   linkedFiles,
   MARK,
@@ -185,6 +186,22 @@ test("only known variables reach the environment", () => {
       SOMETHING_NEW: "x",
     }),
   ).toEqual({ Path: "p" });
+});
+
+test("installs with the npm that came with Node, by its full path", () => {
+  const node = join("tools", "node", "bin", "node");
+  const npm = join("tools", "node", "lib", "node_modules", "npm", "bin");
+  const args = installArguments({
+    node,
+    gitPath: "/usr/bin/git",
+    exists: (path) => path === join(npm, "npm-cli.js"),
+  });
+  expect(args[0]).toBe(join(npm, "npm-cli.js"));
+  expect(args).toContain("--ignore-scripts");
+  expect(args).toContain("--git=/usr/bin/git");
+  expect(() =>
+    installArguments({ node, gitPath: "g", exists: () => false }),
+  ).toThrow(BuildError);
 });
 
 test("finds the owner's personal instructions", () => {

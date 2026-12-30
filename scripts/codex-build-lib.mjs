@@ -1,6 +1,6 @@
 // Decisions for building with Codex on the owner's computer. No network access, so it can be tested.
 import { existsSync, lstatSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export const LABEL = "build:codex";
 
@@ -172,6 +172,31 @@ export const personalInstructions = (codexHome) =>
   ["AGENTS.md", "AGENTS.override.md"]
     .map((name) => join(codexHome, name))
     .filter((path) => existsSync(path));
+
+/**
+ * Installs the project's packages with the real npm and Git, by their full paths. By
+ * name, Windows would first look for them among the project's own files. Setup scripts
+ * that packages bring are off, because they would run outside the sandbox.
+ */
+export function installArguments({ node, gitPath, exists = existsSync }) {
+  const npm = [
+    join(dirname(node), "node_modules", "npm", "bin", "npm-cli.js"),
+    join(
+      dirname(node),
+      "..",
+      "lib",
+      "node_modules",
+      "npm",
+      "bin",
+      "npm-cli.js",
+    ),
+  ].find((path) => exists(path));
+  if (!npm) throw new BuildError("npm is not installed next to Node.");
+  return [
+    ...[npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund"],
+    `--git=${gitPath}`,
+  ];
+}
 
 /** What programs need to run. Anything else could be a secret, whatever its name. */
 const ALLOWED_VARIABLES = new Set([
