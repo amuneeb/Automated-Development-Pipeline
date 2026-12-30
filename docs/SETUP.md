@@ -77,13 +77,16 @@ npm ci
 node scripts/codex-build.mjs OWNER/REPO
 ```
 
-It builds the oldest waiting issue, opens a pull request, and stops. If Codex has a question or cannot finish, it comments on the issue and adds `needs-owner`.
+Each run does one thing: it fixes a pull request that Codex built, or else builds the oldest waiting issue. If Codex has a question or cannot finish, it comments on the issue or pull request and adds `needs-owner`. On a pull request, answer in a comment, then remove that label. If anyone else ever removes it, Codex stops working on that pull request. It also does so after 100 comments.
+
+A fix starts once the checks, Claude's review, and the AI test are done and one of them found a problem. After three fixes, the owner decides. `/fix` does not work on Codex's pull requests.
 
 - Codex only starts if you alone wrote, edited, and labelled the issue. It ignores comments that anyone else wrote or edited.
 - Codex cannot read anything outside the project, and has no internet access.
 - Packages are installed without their own setup scripts.
 - Codex does not use your personal skills. If you have a personal `AGENTS.md` in Codex's own folder, the program stops, because Codex would load it. Checks that need it, such as a site build that downloads fonts, run only on the pull request.
-- Automatic fixes do not cover Codex's pull requests yet.
+- Codex only fixes a pull request if every commit on it came from this program on this computer, and if it does not change the project's packages.
+- To run it by itself, start it from a scheduled task, for example every 15 minutes. Only one run works at a time.
 - OpenAI recommends an API key for automation. Never put a ChatGPT sign-in on a build server.
 
 ## If this repository is ever renamed

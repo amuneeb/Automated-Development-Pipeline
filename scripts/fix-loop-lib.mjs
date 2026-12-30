@@ -48,12 +48,24 @@ export function codexIsDone(comments, head) {
 }
 
 /** This repository's own AI review of the commit, in projects that use one. */
-const ownReview = (comments, head) =>
+export const ownReview = (comments, head) =>
   comments.findLast(
     ({ author, body }) =>
       author === "github-actions[bot]" &&
       body.startsWith(`<!-- ai-review commit=${head} -->`),
   )?.body;
+
+/** What is wrong according to the checks, this repository's own review, and the AI test. */
+export function ownProblems({ checks, review, aiTest }) {
+  const steps = checks.failedSteps.map((step) => `"${clean(step)}"`);
+  return [
+    !checks.passed &&
+      `The automatic checks failed${steps.length > 0 ? ` at ${steps.join(", ")}` : ""}.`,
+    /^### AI review by .*: changes needed$/m.test(review ?? "") &&
+      "The AI review found problems.",
+    aiTest?.state === "failure" && "The AI test failed.",
+  ].filter(Boolean);
+}
 
 /** Codex marks its findings P0 (worst) to P3. An unmarked one counts as serious. */
 const isMinor = (body) => /!\[P3 Badge\]/.test(body);
@@ -106,13 +118,7 @@ export function decideLoop({
     return wait("the AI test is not done");
   }
 
-  const reasons = [];
-  if (!checks.passed) {
-    const steps = checks.failedSteps.map((step) => `"${clean(step)}"`);
-    reasons.push(
-      `The automatic checks failed${steps.length > 0 ? ` at ${steps.join(", ")}` : ""}.`,
-    );
-  }
+  const reasons = ownProblems({ checks, review, aiTest });
   // Findings about earlier commits that are still open were left on purpose, so
   // they are for the owner. Otherwise the loop would never end.
   const fresh = threads.filter(
@@ -124,14 +130,12 @@ export function decideLoop({
       nodes[0].originalCommit?.oid === head,
   );
   if (fresh.some(({ comments: { nodes } }) => !isMinor(nodes[0].body))) {
-    reasons.push(
+    reasons.splice(
+      checks.passed ? 0 : 1,
+      0,
       `Codex found ${fresh.length} ${fresh.length === 1 ? "problem" : "problems"}.`,
     );
   }
-  if (/^### AI review by .*: changes needed$/m.test(review ?? "")) {
-    reasons.push("The AI review found problems.");
-  }
-  if (aiTest?.state === "failure") reasons.push("The AI test failed.");
   if (reasons.length === 0) return nothing("nothing needs a fix");
 
   const rounds = countRounds(comments, bot);

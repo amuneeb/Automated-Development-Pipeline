@@ -14,6 +14,10 @@ const PROTECTED =
 /** Files that decide which packages are installed. */
 const PACKAGES = /(^|\/)(package(-lock)?\.json|\.npmrc)$/i;
 
+/** Whether a change decides which packages are installed. */
+export const changesPackages = (files) =>
+  files.some((file) => PACKAGES.test(file));
+
 /** Marks the bot's comment after each fix the owner asked for, to count them. */
 const FIXED_MARK = "<!-- pipeline:fixed -->";
 const AUTO_FIXED_MARK = "<!-- pipeline:fixed-automatically -->";
@@ -123,7 +127,7 @@ export function decideFix({
     return refuse("Claude can only fix pull requests the pipeline opened.");
   }
   // Installing them would run their code next to Claude's token.
-  if (files.some((file) => PACKAGES.test(file))) {
+  if (changesPackages(files)) {
     return refuse(
       "This pull request changes which packages are installed, so Claude cannot fix it here.",
     );
@@ -234,39 +238,53 @@ export function formatFixComment({
   message,
   automatic,
   runUrl,
+  builder = "Claude",
 }) {
+  const details = runUrl && `<sub>[Run details](${runUrl})</sub>`;
   if (outcome === "built") {
     return [
       automatic ? AUTO_FIXED_MARK : FIXED_MARK,
-      "### Claude updated this pull request",
+      `### ${builder} updated this pull request`,
       clean(result.message),
       "**How it was checked**",
       result.checked.map((item) => `- ${clean(item)}`).join("\n") ||
         "Not reported.",
       "**Manual test**",
       clean(result.manual_test) || "Not needed",
-      `<sub>[Run details](${runUrl})</sub>`,
+      details,
     ]
+      .filter(Boolean)
       .join("\n\n")
       .slice(0, 60_000);
   }
   const heading = {
-    question: "Claude has a question before fixing this",
-    proposal: "Claude proposes a design before fixing this",
-    refused: "Claude did not start",
+    question: `${builder} has a question before fixing this`,
+    proposal: `${builder} proposes a design before fixing this`,
+    refused: `${builder} did not start`,
     failed: "The fix did not finish",
   }[outcome];
-  const next = {
-    question: "Comment `/fix` followed by your answer.",
-    proposal: "Comment `/fix` followed by your decision.",
-    failed: "To try again, comment `/fix` followed by what to change.",
-  }[outcome];
+  // Codex works on the owner's computer, where the label is what it goes by.
+  const next = (
+    builder === "Codex"
+      ? {
+          question:
+            "Answer in a comment here, then remove the `needs-owner` label.",
+          proposal:
+            "Comment your decision here, then remove the `needs-owner` label.",
+          failed: "To try again, remove the `needs-owner` label.",
+        }
+      : {
+          question: "Comment `/fix` followed by your answer.",
+          proposal: "Comment `/fix` followed by your decision.",
+          failed: "To try again, comment `/fix` followed by what to change.",
+        }
+  )[outcome];
   return [
     `### ${heading}`,
     // The refusals are the pipeline's own text, and name the command to use.
     outcome === "refused" ? message : clean(message),
     next && `**Next:** ${next}`,
-    `<sub>[Run details](${runUrl})</sub>`,
+    details,
   ]
     .filter(Boolean)
     .join("\n\n")

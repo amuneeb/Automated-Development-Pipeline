@@ -4,6 +4,7 @@
 // no workflow for comments made with a job's own token. Set DRY_RUN=1 to only report.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
+import { getAiTest, getChecks } from "./checks.mjs";
 import { decideLoop, formatRound, formatStop } from "./fix-loop-lib.mjs";
 import { getThreads } from "./review-threads.mjs";
 
@@ -26,27 +27,6 @@ const getAll = (path) =>
     gh("api", "--paginate", "--slurp", `repos/${repo}/${path}`),
   ).flat();
 
-/** The result of the "checks" job, or undefined while it is missing or running. */
-function getChecks(head) {
-  const { check_runs: runs } = get(
-    `commits/${head}/check-runs?check_name=checks`,
-  );
-  if (runs.length === 0 || runs.some(({ status }) => status !== "completed")) {
-    return undefined;
-  }
-  const failed = runs.filter(({ conclusion }) => conclusion !== "success");
-  // Stopped by hand or by GitHub, so it says nothing about the code.
-  if (failed.some(({ conclusion }) => conclusion !== "failure")) {
-    return undefined;
-  }
-  const failedSteps = failed.flatMap(({ id }) =>
-    get(`actions/jobs/${id}`)
-      .steps.filter(({ conclusion }) => conclusion === "failure")
-      .map(({ name }) => name),
-  );
-  return { passed: failed.length === 0, failedSteps };
-}
-
 function comment(number, body) {
   writeFileSync("comment.md", body);
   asBot("pr", "comment", String(number), "--body-file", "comment.md");
@@ -62,10 +42,8 @@ function update({ number, user }) {
       ({ user, body }) => ({ author: user?.login, body: body ?? "" }),
     ),
     threads: getThreads(gh, repo, number),
-    checks: getChecks(head),
-    aiTest: get(`commits/${head}/status?per_page=100`).statuses.find(
-      ({ context }) => context === "AI test",
-    ),
+    checks: getChecks(get, head),
+    aiTest: getAiTest(get, head),
     usesAiTest: env.USES_AI_TEST !== "false",
   });
   console.log(`Pull request ${number}: ${action} (${reason}).`);

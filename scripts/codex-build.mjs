@@ -1,8 +1,10 @@
-// Builds the owner's oldest "build:codex" issue with Codex, on the owner's computer.
+// Fixes a pull request that Codex built, if one has problems. Otherwise builds the
+// owner's oldest "build:codex" issue with Codex. Runs on the owner's computer.
 // Usage: node codex-build.mjs OWNER/REPO [--issue NUMBER]
-// Codex only edits files. This program commits them and opens the pull request.
+// Codex only edits files. This program commits them and does everything on GitHub.
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -15,9 +17,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import {
+  formatFixComment,
+  formatFixTask,
   formatIssueComment,
   formatPullRequest,
   formatTask,
+  openFindings,
   parseResult,
   protectedFiles,
 } from "./ai-build-lib.mjs";
@@ -39,6 +44,17 @@ import {
   safeEnvironment,
   SELF,
 } from "./codex-build-lib.mjs";
+import { getAiTest, getChecks } from "./checks.mjs";
+import {
+  codexIssueFor,
+  decideCodexFix,
+  doubtAbout,
+  fixRequestFor,
+  formatCodexRound,
+  formatCodexStop,
+  PULL_QUERY,
+  readComments,
+} from "./codex-fix-lib.mjs";
 
 const MINUTE = 60_000;
 const BUILD_LIMIT = 60 * MINUTE;
@@ -63,6 +79,12 @@ const home = join(
 const folder = join(home, "project");
 const temporary = join(home, "temporary");
 const lock = join(home, "running");
+/** The commits this program pushed. Codex cannot reach this file. */
+const pushedFile = join(home, "pushed.txt");
+/** The pull request of each fix, to count them. Comments on GitHub could mislead. */
+const fixesFile = join(home, "fixes.txt");
+const readLines = (file) =>
+  existsSync(file) ? readFileSync(file, "utf8").split("\n") : [];
 
 const safeEnv = safeEnvironment(process.env);
 const options = { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 };
@@ -77,6 +99,15 @@ const gh = (...args) =>
 const get = (path) => JSON.parse(gh("api", path));
 const getAll = (path) =>
   JSON.parse(gh("api", "--paginate", "--slurp", path)).flat();
+const getInRepo = (path) => get(`repos/${repo}/${path}`);
+const query = (text, number) =>
+  JSON.parse(
+    gh(
+      ...["api", "graphql", "-f", `query=${text}`],
+      ...["-f", `owner=${owner}`, "-f", `name=${repo.split("/")[1]}`],
+      ...["-F", `number=${number}`],
+    ),
+  ).data.repository;
 
 /** Git, without the project's or the owner's hooks. */
 const git = (args, env = safeEnv) =>
@@ -91,6 +122,7 @@ const git = (args, env = safeEnv) =>
     ],
     { ...options, env },
   );
+const inFolder = (...args) => git(["-C", folder, ...args]);
 const REMOTE = `https://github.com/${repo}.git`;
 const remoteGit = (...args) =>
   git(["-c", "credential.helper=!gh auth git-credential", ...args], githubEnv);
@@ -136,25 +168,24 @@ function takeLock() {
 }
 
 /** The owner's request, read in one go so nobody can change it after the check. */
-function getRequest(number) {
-  const [, name] = repo.split("/");
-  const { data } = JSON.parse(
-    gh(
-      ...["api", "graphql", "-f", `query=${REQUEST_QUERY}`],
-      ...["-f", `owner=${owner}`, "-f", `name=${name}`],
-      ...["-F", `number=${number}`],
-    ),
-  );
-  return readRequest(data.repository.issue, owner);
-}
+const getRequest = (number) =>
+  readRequest(query(REQUEST_QUERY, number).issue, owner);
 
-/** Has Codex do the work in a new copy of the project. Returns its answer. */
-function build(request) {
+/**
+ * Makes a new copy of main, with its packages. For a fix, it is the commit of main that
+ * the pull request started from, with the packages from then. Returns that commit.
+ */
+function copyProject(head = "HEAD") {
   for (const path of [folder, temporary]) {
     rmSync(path, { recursive: true, force: true, maxRetries: 5 });
   }
   mkdirSync(temporary);
   remoteGit("clone", "--quiet", "--branch", "main", REMOTE, folder);
+  if (head !== "HEAD") {
+    remoteGit("-C", folder, "fetch", "--quiet", REMOTE, head);
+  }
+  const base = inFolder("merge-base", "HEAD", head).trim();
+  inFolder("switch", "--quiet", "--detach", base);
   // npm would use this file instead of the one checked below.
   if (existsSync(join(folder, "npm-shrinkwrap.json"))) {
     throw new BuildError(
@@ -175,12 +206,13 @@ function build(request) {
     installArguments({ node: process.execPath, gitPath: findGit() }),
     { ...options, cwd: folder, env: safeEnv, timeout: SETUP_LIMIT },
   );
+  return base;
+}
 
+/** Has Codex do the task in the copy of the project. Returns its answer. */
+function runCodex(task) {
   mkdirSync(join(folder, ".pipeline"));
-  writeFileSync(
-    join(folder, ".pipeline", "issue.md"),
-    formatTask({ ...request, owner, bot: SELF }),
-  );
+  writeFileSync(join(folder, ".pipeline", "issue.md"), task);
 
   const prompts = new URL("../prompts/", import.meta.url);
   const answer = join(home, "answer.json");
@@ -223,10 +255,9 @@ function build(request) {
   return parseResult(hideHome(readFileSync(answer, "utf8"), homedir()));
 }
 
-/** Commits what Codex changed and opens the pull request. */
-function publish(issue, result) {
+/** Commits what Codex changed, if all of it is allowed. Returns the changed files. */
+function commitChanges(...message) {
   rmSync(join(folder, ".pipeline"), { recursive: true, force: true });
-  const inFolder = (...args) => git(["-C", folder, ...args]);
   inFolder("add", "--all");
   const files = inFolder(
     ...["diff", "--cached", "--name-only", "--no-renames", "-z", "HEAD"],
@@ -234,9 +265,7 @@ function publish(issue, result) {
     .split("\0")
     .filter(Boolean);
   if (files.length === 0) {
-    throw new BuildError(
-      "Codex reported a finished build but changed nothing.",
-    );
+    throw new BuildError("Codex reported finished work but changed nothing.");
   }
   if (files.some((file) => file.split("/").includes("node_modules"))) {
     throw new BuildError("The change includes installed packages.");
@@ -254,19 +283,27 @@ function publish(issue, result) {
     );
   }
 
+  const { id } = get(`users/${owner}`);
+  inFolder(
+    ...["-c", `user.name=${owner}`],
+    ...["-c", `user.email=${id}+${owner}@users.noreply.github.com`],
+    ...["commit", "--quiet", ...message.flatMap((text) => ["-m", text])],
+    ...["-m", "Co-authored-by: Codex <noreply@openai.com>"],
+  );
+  // Before the push, so that no pushed commit can be missing here.
+  appendFileSync(pushedFile, inFolder("rev-parse", "HEAD"));
+  return files;
+}
+
+/** Opens the pull request. */
+function publish(issue, result) {
   const { title, body } = formatPullRequest({
     result,
     issue: issue.number,
     builder: "Codex",
   });
   const branch = codexBranch(issue.number);
-  const { id } = get(`users/${owner}`);
-  inFolder(
-    ...["-c", `user.name=${owner}`],
-    ...["-c", `user.email=${id}+${owner}@users.noreply.github.com`],
-    ...["commit", "--quiet", "-m", title, "-m", `Closes #${issue.number}`],
-    ...["-m", "Co-authored-by: Codex <noreply@openai.com>"],
-  );
+  const files = commitChanges(title, `Closes #${issue.number}`);
   // An earlier branch for this issue has no open pull request; main checked.
   remoteGit(
     ...["-C", folder, "push", "--quiet", "--force"],
@@ -300,6 +337,116 @@ function askOwner(number, comment) {
   editIssue(number, "--add-label", "needs-owner");
 }
 
+function commentOnPull(number, body) {
+  const file = join(home, "comment.md");
+  writeFileSync(file, body);
+  gh("pr", "comment", String(number), "--repo", repo, "--body-file", file);
+}
+
+/** Answers on a pull request, and leaves it to the owner. */
+function handOver(number, body) {
+  // The label first: without it, the next run would try again.
+  gh(
+    "pr",
+    "edit",
+    String(number),
+    "--repo",
+    repo,
+    "--add-label",
+    "needs-owner",
+  );
+  commentOnPull(number, body);
+}
+
+const formatFix = (comment) =>
+  `${MARK}\n${formatFixComment({ ...comment, automatic: true, builder: "Codex" })}`;
+
+/** Has Codex fix a pull request, and adds the fix to it. */
+function fix({ number, head }, issueNumber, comments, reasons) {
+  const { issue, comments: earlier } = getRequest(issueNumber);
+  const base = copyProject(head.sha);
+  inFolder("switch", "--quiet", "--detach", head.sha);
+  const result = runCodex(
+    formatFixTask({
+      // The issue's title, because collaborators can change the pull request's.
+      pull: { number, title: issue.title },
+      base,
+      request: fixRequestFor(reasons),
+      automatic: true,
+      findings: openFindings({ threads: [], comments, head: head.sha, owner }),
+      issue,
+      comments: [...earlier, ...comments],
+      owner,
+      bot: SELF,
+    }),
+  );
+  console.log(`Codex answered: ${result.outcome}`);
+  if (result.outcome !== "built") return handOver(number, formatFix(result));
+
+  commitChanges(formatPullRequest({ result }).title);
+  const now = getInRepo(`pulls/${number}`);
+  if (
+    now.state !== "open" ||
+    now.head.sha !== head.sha ||
+    now.labels.some(({ name }) => name === "needs-owner") ||
+    // The owner may have added the label, and someone else removed it again.
+    doubtAbout(query(PULL_QUERY, number).pullRequest, owner)
+  ) {
+    throw new BuildError("The pull request changed while Codex was working.");
+  }
+  // Without --force, Git refuses if the branch moved in the meantime.
+  remoteGit(
+    ...["-C", folder, "push", "--quiet", REMOTE, `HEAD:refs/heads/${head.ref}`],
+  );
+  commentOnPull(number, formatFix({ outcome: "built", result }));
+  console.log(`Fixed pull request ${number}.`);
+}
+
+/** Fixes the first pull request that needs it. Returns whether there was one. */
+function fixOne(pulls) {
+  const usesAiTest = getInRepo("actions/workflows?per_page=100").workflows.some(
+    ({ path }) => path === ".github/workflows/ai-test.yml",
+  );
+  for (const { number, issueNumber } of pulls) {
+    const pull = getInRepo(`pulls/${number}`);
+    const { pullRequest } = query(PULL_QUERY, number);
+    const comments = readComments(pullRequest.comments.nodes, owner);
+    const { action, reason, reasons, round } = decideCodexFix({
+      pull,
+      comments,
+      files: getAll(`repos/${repo}/pulls/${number}/files?per_page=100`).flatMap(
+        ({ filename, previous_filename: old }) =>
+          old ? [filename, old] : [filename],
+      ),
+      doubt: doubtAbout(pullRequest, owner),
+      pushed: readLines(pushedFile),
+      rounds: readLines(fixesFile).filter((line) => line === String(number))
+        .length,
+      checks: getChecks(getInRepo, pull.head.sha),
+      aiTest: getAiTest(getInRepo, pull.head.sha),
+      usesAiTest,
+    });
+    console.log(`Pull request ${number}: ${action} (${reason})`);
+    if (action === "stop") {
+      handOver(number, formatCodexStop({ reason, reasons }));
+    }
+    if (action !== "fix") continue;
+    appendFileSync(fixesFile, `${number}\n`);
+    commentOnPull(number, formatCodexRound({ round, reasons }));
+    try {
+      fix(pull, issueNumber, comments, reasons);
+    } catch (error) {
+      handOver(
+        number,
+        formatFix({ outcome: "failed", message: failureMessage(error) }),
+      );
+      throw error;
+    }
+    return true;
+  }
+  return false;
+}
+
 function main() {
   const personal = personalInstructions(
     process.env.CODEX_HOME ?? join(homedir(), ".codex"),
@@ -310,15 +457,29 @@ function main() {
     );
   }
 
+  const only = values.issue === undefined ? undefined : Number(values.issue);
+  const pulls = getAll(`repos/${repo}/pulls?state=open&per_page=100`);
+  const own = pulls
+    .map((pull) => ({
+      number: pull.number,
+      issueNumber: codexIssueFor(pull, { repo, owner }),
+    }))
+    .filter(
+      ({ issueNumber }) =>
+        issueNumber && (only === undefined || issueNumber === only),
+    );
+  // One piece of work at a time, and finishing comes before starting.
+  if (own.length > 0 && fixOne(own)) return;
+
   const issue = pickIssue({
     issues: getAll(
       `repos/${repo}/issues?state=open&labels=${LABEL}&per_page=100`,
     ),
     owner,
-    openBranches: getAll(`repos/${repo}/pulls?state=open&per_page=100`)
+    openBranches: pulls
       .filter(({ head }) => head.repo?.full_name === repo)
       .map(({ head }) => head.ref),
-    only: values.issue === undefined ? undefined : Number(values.issue),
+    only,
   });
   if (!issue) return console.log("Nothing to build.");
 
@@ -330,7 +491,9 @@ function main() {
     }
   }
   try {
-    const result = build(getRequest(issue.number));
+    const request = getRequest(issue.number);
+    copyProject();
+    const result = runCodex(formatTask({ ...request, owner, bot: SELF }));
     console.log(`Codex answered: ${result.outcome}`);
     if (result.outcome === "built") publish(issue, result);
     else askOwner(issue.number, result);
