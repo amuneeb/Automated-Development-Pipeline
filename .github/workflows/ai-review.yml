@@ -79,8 +79,10 @@ jobs:
     outputs:
       review: ${{ steps.codex.outputs.final-message }}
     steps:
+      # The project's approved rules, from the branch this change goes to.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.base }}
           persist-credentials: false
       - name: Get the pipeline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -136,8 +138,10 @@ jobs:
     outputs:
       review: ${{ steps.claude.outputs.structured_output }}
     steps:
+      # The project's approved rules, from the branch this change goes to.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.base }}
           persist-credentials: false
       - name: Get the pipeline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

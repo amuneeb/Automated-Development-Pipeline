@@ -142,7 +142,8 @@ export function decideLoop({
   }
 
   const reasons = ownProblems({ checks, review, aiTest });
-  const found = codexProblem(threads, head);
+  // Codex can also review where the project chose Claude. That is only for the owner.
+  const found = reviewer !== "Claude" && codexProblem(threads, head);
   if (found) reasons.splice(checks.passed ? 0 : 1, 0, found);
   if (reasons.length === 0) return nothing("nothing needs a fix");
 

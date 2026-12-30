@@ -216,6 +216,16 @@ describe("decideLoop", () => {
   });
 });
 
+it("ignores Codex's findings where the project chose Claude to review", () => {
+  const review = {
+    author: "github-actions[bot]",
+    body: `<!-- ai-review commit=${HEAD} -->\n### AI review by Claude: passed`,
+  };
+  const change = { threads: [thread()], comments: [codexState(HEAD), review] };
+  expect(decide({ ...change, reviewer: "Claude" }).action).toBe("nothing");
+  expect(decide({ ...change, reviewer: "Codex" }).action).toBe("fix");
+});
+
 describe("codexIsDone", () => {
   it("does not wait for a security review nobody asked for", () => {
     expect(codexIsDone([codexState(HEAD, "completed", null)], HEAD)).toBe(true);

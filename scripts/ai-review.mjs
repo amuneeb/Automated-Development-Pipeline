@@ -15,7 +15,7 @@ import {
 } from "./ai-review-lib.mjs";
 import { writeReviewInput } from "./review-input.mjs";
 import { MAX_REVIEWS } from "./limits.mjs";
-import { getSettings } from "./project.mjs";
+import { getSettings, trustedCommit } from "./project.mjs";
 import { isCovered, requestedIn, reviewerFor } from "./project-lib.mjs";
 
 const { env } = process;
@@ -95,7 +95,11 @@ function prepare() {
     same_ai: sameAi,
     pr: pull.number,
     head: pull.head.sha,
-    base: pull.base.sha,
+    // Its rules count as approved, so nobody may be able to push to it unreviewed.
+    base:
+      action === "review"
+        ? trustedCommit(gh, repo, pull.base.ref, settings)
+        : pull.base.sha,
     number: reviewed.length + 1,
   });
 }
