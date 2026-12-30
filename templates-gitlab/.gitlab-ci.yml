@@ -1,0 +1,16 @@
+# This project's own checks, on every merge request. Change them to suit the project.
+# No AI may change this file or anything in .gitlab/, so keep all CI files in there.
+# No keys belong here: the AIs run on the owner's computer, not in GitLab.
+workflow:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+default:
+  image: node:24
+
+checks:
+  script:
+    - npm ci
+    - npm run lint
+    - npm test
+    - npm run build

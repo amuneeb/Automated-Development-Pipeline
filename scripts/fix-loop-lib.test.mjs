@@ -53,7 +53,8 @@ const clean = {
     draft: false,
     labels: [],
     user: { login: bot },
-    head: { sha: HEAD, ref: "claude/issue-3", repo: { full_name: "o/site" } },
+    body: "Closes #3",
+    head: { sha: HEAD, ref: "feature/3-add-it", repo: { full_name: "o/site" } },
   },
   repo: "o/site",
   bot,
@@ -68,6 +69,19 @@ const decide = (change) => decideLoop({ ...clean, ...change });
 describe("decideLoop", () => {
   it("leaves a clean pull request alone", () => {
     expect(decide().action).toBe("nothing");
+  });
+  it("waits for Claude's own review when the project chose Claude for that", () => {
+    const own = (verdict) => ({
+      author: "github-actions[bot]",
+      body: `<!-- ai-review commit=${HEAD} -->\n### AI review by Claude: ${verdict}`,
+    });
+    const byClaude = (change) => decide({ reviewer: "Claude", ...change });
+    // Codex may have looked too, but that is not the review the owner chose.
+    expect(byClaude().action).toBe("wait");
+    expect(byClaude({ comments: [own("passed")] }).action).toBe("nothing");
+    expect(byClaude({ comments: [own("changes needed")] }).action).toBe("fix");
+    const checks = { passed: false, failedSteps: [] };
+    expect(byClaude({ comments: [], checks }).action).toBe("fix");
   });
   it.each([
     ["Codex", { threads: [thread()] }, /found 1 problem\./],
@@ -149,7 +163,7 @@ describe("decideLoop", () => {
     ["closed ones", { pull: { ...pull, state: "closed" } }],
     ["drafts", { pull: { ...pull, draft: true } }],
     ["other authors", { pull: { ...pull, user: { login: "owner" } } }],
-    ["other branches", { pull: { ...pull, head: { ...pull.head, ref: "x" } } }],
+    ["pull requests without an issue", { pull: { ...pull, body: "x" } }],
     ["forks", { pull: { ...pull, head: { ...pull.head, repo: elsewhere } } }],
     [
       "ones waiting for the owner",
@@ -200,6 +214,16 @@ describe("decideLoop", () => {
     expect(actions.slice(-2)).toEqual(["stop", "nothing"]);
     expect(countRounds(comments, bot)).toBe(MAX_ROUNDS);
   });
+});
+
+it("ignores Codex's findings where the project chose Claude to review", () => {
+  const review = {
+    author: "github-actions[bot]",
+    body: `<!-- ai-review commit=${HEAD} -->\n### AI review by Claude: passed`,
+  };
+  const change = { threads: [thread()], comments: [codexState(HEAD), review] };
+  expect(decide({ ...change, reviewer: "Claude" }).action).toBe("nothing");
+  expect(decide({ ...change, reviewer: "Codex" }).action).toBe("fix");
 });
 
 describe("codexIsDone", () => {

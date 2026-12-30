@@ -2,13 +2,15 @@ import { describe, expect, it } from "vitest";
 import { formatFixComment } from "./ai-build-lib.mjs";
 import { MARK, SELF } from "./codex-build-lib.mjs";
 import {
-  codexIssueFor,
+  recordFor,
   decideCodexFix,
   doubtAbout,
   formatCodexRound,
   formatCodexStop,
   readComments,
+  readThreads,
 } from "./codex-fix-lib.mjs";
+import { CODEX } from "./fix-loop-lib.mjs";
 import { MAX_ROUNDS } from "./limits.mjs";
 
 const HEAD = "a".repeat(40);
@@ -17,6 +19,7 @@ const review = (verdict, commit = HEAD) => ({
   body: `<!-- ai-review commit=${commit} -->\n### AI review by Claude: ${verdict}\n\nText`,
 });
 const pull = {
+  number: 8,
   state: "open",
   draft: false,
   labels: [],
@@ -38,19 +41,26 @@ const broken = {
 };
 const decide = (change) => decideCodexFix({ ...broken, ...change });
 
-describe("codexIssueFor", () => {
-  const where = { repo: "o/site", owner: "o" };
+describe("recordFor", () => {
+  const record = { number: 8, issue: 3, work: "codex/issue-3", into: "main" };
+  const where = {
+    ...{ repo: "o/site", owner: "o" },
+    records: [JSON.stringify(record), ""],
+  };
   it("knows this program's own pull requests", () => {
-    expect(codexIssueFor(pull, where)).toBe(3);
+    expect(recordFor(pull, where)).toMatchObject({
+      issue: 3,
+      builder: "codex",
+    });
   });
   it.each([
     ["another author", { user: { login: "x" } }],
     ["a copy of the project", { head: { ...pull.head, repo: null } }],
     ["another branch", { head: { ...pull.head, ref: "codex/idea" } }],
-    ["Claude's branch", { head: { ...pull.head, ref: "claude/issue-3" } }],
+    ["a pull request it did not open", { number: 9 }],
     ["another target", { base: { ref: "test" } }],
   ])("leaves out %s", (_, change) => {
-    expect(codexIssueFor({ ...pull, ...change }, where)).toBeUndefined();
+    expect(recordFor({ ...pull, ...change }, where)).toBeUndefined();
   });
 });
 
@@ -96,6 +106,57 @@ describe("readComments", () => {
         "o",
       ),
     ).toEqual([]);
+  });
+});
+
+const thread = (login, editor) => ({
+  isResolved: false,
+  isOutdated: false,
+  path: "a.ts",
+  comments: {
+    nodes: [
+      {
+        body: "Off by one",
+        author: { __typename: login === "o" ? "User" : "Bot", login },
+        originalCommit: { oid: HEAD },
+        userContentEdits: editor
+          ? { totalCount: 1, nodes: [{ editor: { login: editor } }] }
+          : { totalCount: 0, nodes: [] },
+      },
+    ],
+  },
+});
+const reviewer = "chatgpt-codex-connector";
+
+describe("readThreads", () => {
+  it("leaves out what someone else wrote or edited", () => {
+    const read = (...args) => readThreads([thread(...args)], "o").length;
+    expect(read(reviewer)).toBe(1);
+    expect(read("o")).toBe(1);
+    expect(read(reviewer, "x")).toBe(0);
+    expect(read("x")).toBe(0);
+  });
+});
+
+describe("a project where Codex also reviews", () => {
+  const state = (status) => ({
+    author: CODEX,
+    body: `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD}","status":"${status}"}} -->`,
+  });
+  const byCodex = (change) => decide({ codexReviews: true, ...change });
+  it("goes by Codex's GitHub reviews", () => {
+    expect(byCodex({ comments: [] }).action).toBe("wait");
+    expect(byCodex({ comments: [state("in_progress")] }).action).toBe("wait");
+    const comments = [state("completed")];
+    expect(byCodex({ comments }).action).toBe("nothing");
+    expect(byCodex({ comments, threads: [thread(reviewer)] })).toMatchObject({
+      action: "fix",
+      reasons: ["Codex found 1 problem."],
+    });
+  });
+  it("still needs the AI test", () => {
+    const comments = [state("completed")];
+    expect(byCodex({ comments, aiTest: undefined }).action).toBe("wait");
   });
 });
 

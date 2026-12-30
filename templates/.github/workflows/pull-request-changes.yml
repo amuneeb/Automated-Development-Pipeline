@@ -6,7 +6,6 @@ on:
   pull_request:
     # An edit can link another issue, which may need a test.
     types: [labeled, unlabeled, edited]
-    branches: [main]
 
 permissions: {}
 

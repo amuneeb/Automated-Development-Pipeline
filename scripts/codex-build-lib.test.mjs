@@ -22,6 +22,7 @@ import {
   personalInstructions,
   pickIssue,
   readRequest,
+  startLabels,
   safeEnvironment,
   SELF,
 } from "./codex-build-lib.mjs";
@@ -34,7 +35,13 @@ const issue = (number, changes) => ({
   ...changes,
 });
 const pick = (issues, changes) =>
-  pickIssue({ issues, owner: "owner", openBranches: [], ...changes })?.number;
+  pickIssue({
+    issues,
+    owner: "owner",
+    labels: startLabels({ builder: "claude" }),
+    busy: [],
+    ...changes,
+  })?.number;
 
 describe("pickIssue", () => {
   test("takes the oldest request", () => {
@@ -51,9 +58,14 @@ describe("pickIssue", () => {
   });
 
   test("skips an issue that has an open pull request", () => {
-    expect(pick([issue(4)], { openBranches: ["codex/issue-4"] })).toBe(
-      undefined,
-    );
+    expect(pick([issue(4)], { busy: [4] })).toBe(undefined);
+  });
+
+  test("takes the plain build label in a project that Codex builds", () => {
+    const labels = startLabels({ builder: "codex" });
+    const plain = issue(4, { labels: [{ name: "build" }] });
+    expect(pick([plain], { labels })).toBe(4);
+    expect(pick([issue(4)], { labels })).toBe(4);
   });
 
   test("takes only the issue asked for", () => {

@@ -15,6 +15,8 @@ import {
   testedCommits,
 } from "./ai-test-lib.mjs";
 import { MAX_TESTS } from "./limits.mjs";
+import { getSettings } from "./project.mjs";
+import { findPull, requestedIn } from "./project-lib.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;
@@ -44,14 +46,12 @@ function prepare() {
   if (manual && !/^\d+$/.test(env.PR_INPUT)) {
     throw new Error("Enter the pull request's number.");
   }
-  const pull = pages(
-    `repos/${repo}/pulls?state=open&base=main&per_page=100`,
-  ).find((candidate) =>
-    manual
-      ? candidate.number === Number(env.PR_INPUT)
-      : candidate.head.sha === env.HEAD_SHA,
-  );
-  if (!pull || pull.head.repo?.full_name !== repo) {
+  const settings = getSettings(gh, repo);
+  const pull = findPull(pages(`repos/${repo}/pulls?state=open&per_page=100`), {
+    ...{ repo, settings, head: env.HEAD_SHA },
+    number: manual ? Number(env.PR_INPUT) : undefined,
+  });
+  if (!pull) {
     console.log("No open pull request from this repository to test.");
     output({ action: "skip" });
     return;
@@ -86,7 +86,7 @@ function collect() {
   const pull = JSON.parse(
     gh("pr", "view", env.PR, "--json", "title,body,closingIssuesReferences"),
   );
-  const issues = pull.closingIssuesReferences.map(({ number }) =>
+  const issues = requestedIn(pull).map((number) =>
     JSON.parse(gh("issue", "view", String(number), "--json", "title,body")),
   );
   const requests = issues.length > 0 ? issues : [pull];

@@ -1,8 +1,13 @@
 // Decisions for building with Codex on the owner's computer. No network access, so it can be tested.
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { SettingsError } from "./project-lib.mjs";
 
 export const LABEL = "build:codex";
+
+/** Labels that start a build with Codex. "build" means the project's own builder. */
+export const startLabels = ({ builder }) =>
+  builder === "codex" ? [LABEL, "build"] : [LABEL];
 
 /** Labels that change what Codex should do. */
 const KNOWN_LABELS = [LABEL, "architecture", "needs-manual-test"];
@@ -16,10 +21,8 @@ export const SELF = "this program";
 /** An error whose message is safe to post on a public issue. */
 export class BuildError extends Error {}
 
-export const codexBranch = (issue) => `codex/issue-${issue}`;
-
 /** The oldest request that is ready to build, or undefined. */
-export function pickIssue({ issues, owner, openBranches, only }) {
+export function pickIssue({ issues, owner, labels: wanted, busy, only }) {
   return issues
     .filter(
       ({ number, state, user, labels, pull_request }) =>
@@ -27,8 +30,8 @@ export function pickIssue({ issues, owner, openBranches, only }) {
         state === "open" &&
         // Someone else's text could hide instructions from the owner.
         user.login === owner &&
-        labels.some(({ name }) => name === LABEL) &&
-        !openBranches.includes(codexBranch(number)) &&
+        labels.some(({ name }) => wanted.includes(name)) &&
+        !busy.includes(number) &&
         (only === undefined || number === only),
     )
     .sort((a, b) => a.number - b.number)[0];
@@ -76,9 +79,9 @@ export const onlyEditedBy = (owner, { totalCount, nodes }) =>
  * This program comments as the owner, so its mark tells its comments apart. Otherwise
  * Codex's own proposal would read as the owner's approval.
  */
-export function readRequest(issue, owner) {
+export function readRequest(issue, owner, wanted = [LABEL]) {
   const { totalCount, nodes: events } = issue.timelineItems;
-  const label = events.findLast((event) => event.label?.name === LABEL);
+  const label = events.findLast((event) => wanted.includes(event.label?.name));
   const own =
     issue.author?.login === owner &&
     onlyEditedBy(owner, issue.userContentEdits) &&
@@ -119,9 +122,9 @@ export function readRequest(issue, owner) {
  * system's programs. They cannot read anything else on the owner's computer. Git's files stay read-only,
  * because this program runs Git in the same folder afterwards.
  */
-const PERMISSIONS = [
+const permissions = (access) => [
   'default_permissions="factory"',
-  'permissions.factory.filesystem={":minimal"="read",":tmpdir"="write",":workspace_roots"={"."="write",".git"="read"}}',
+  `permissions.factory.filesystem={":minimal"="read",":tmpdir"="write",":workspace_roots"={"."="${access}",".git"="read"}}`,
   "permissions.factory.network.enabled=false",
 ];
 
@@ -130,7 +133,12 @@ const PERMISSIONS = [
  * web, no plugins, and none of the owner's own settings or saved permissions. This
  * program does everything that needs GitHub.
  */
-export const codexArguments = ({ folder, schema, answer }) => [
+export const codexArguments = ({
+  folder,
+  schema,
+  answer,
+  readOnly = false,
+}) => [
   "exec",
   "--ignore-user-config",
   "--ignore-rules",
@@ -142,7 +150,10 @@ export const codexArguments = ({ folder, schema, answer }) => [
   ...["-c", 'windows.sandbox="mxc"'],
   // The owner's own skills could be private, and this text can end up in public.
   ...["-c", "skills.include_instructions=false"],
-  ...PERMISSIONS.flatMap((setting) => ["-c", setting]),
+  ...permissions(readOnly ? "read" : "write").flatMap((setting) => [
+    "-c",
+    setting,
+  ]),
   ...["--cd", folder],
   ...["--output-schema", schema],
   ...["--output-last-message", answer],
@@ -151,7 +162,7 @@ export const codexArguments = ({ folder, schema, answer }) => [
 
 /** What the issue says about a failure. Other errors can hold details of the owner's computer. */
 export const failureMessage = (error) =>
-  error instanceof BuildError
+  error instanceof BuildError || error instanceof SettingsError
     ? error.message
     : "Something went wrong on the owner's computer. The program's output there says what.";
 

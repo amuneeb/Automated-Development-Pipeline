@@ -11,6 +11,8 @@ import {
   strictest,
   testOf,
 } from "./manual-test-lib.mjs";
+import { getSettings } from "./project.mjs";
+import { isCovered, linkedIssue } from "./project-lib.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;
@@ -27,10 +29,12 @@ const LABELS = `labels(first: 100) { nodes { name } }
   }`;
 const PULLS = `query ($owner: String!, $name: String!, $endCursor: String) {
   repository(owner: $owner, name: $name) {
-    pullRequests(states: OPEN, baseRefName: "main", first: 50, after: $endCursor) {
+    pullRequests(states: OPEN, first: 50, after: $endCursor) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number
+        body
+        baseRefName
         headRefOid
         ${LABELS}
         closingIssuesReferences(first: 20) {
@@ -49,6 +53,19 @@ const getPulls = () =>
       ...["-f", `owner=${owner}`, "-f", `name=${name}`],
     ),
   ).flatMap(({ data }) => data.repository.pullRequests.nodes);
+
+/** The issue a pull request answers, which GitHub only links for the default branch. */
+const getIssue = (number) =>
+  JSON.parse(
+    gh(
+      ...["api", "graphql", "-f"],
+      `query=query ($owner: String!, $name: String!, $number: Int!) {
+        repository(owner: $owner, name: $name) { issue(number: $number) { ${LABELS} } }
+      }`,
+      ...["-f", `owner=${owner}`, "-f", `name=${name}`],
+      ...["-F", `number=${number}`],
+    ),
+  ).data.repository.issue;
 
 const getComments = (number) =>
   JSON.parse(
@@ -88,9 +105,12 @@ function setStatus(head, { state, description }) {
 
 /** Posts what a pull request needs, and returns the status it should have. */
 function update({ number, headRefOid: head, ...pull }) {
+  const linked = pull.closingIssuesReferences.nodes;
+  const own = linked.length === 0 && linkedIssue(pull.body);
   const [onPull, ...onIssues] = [
     pull,
-    ...pull.closingIssuesReferences.nodes,
+    ...linked,
+    ...(own ? [getIssue(own)] : []),
   ].map(({ labels, timelineItems }) =>
     asksForTest({
       labels: labels.nodes.map((label) => label.name),
@@ -138,7 +158,10 @@ function update({ number, headRefOid: head, ...pull }) {
   return status;
 }
 
-const open = getPulls();
+const settings = getSettings(gh, repo);
+const open = getPulls().filter(({ baseRefName, labels }) =>
+  isCovered({ base: { ref: baseRefName }, labels: labels.nodes }, settings),
+);
 for (const head of new Set(open.map(({ headRefOid }) => headRefOid))) {
   const pulls = open.filter(({ headRefOid }) => headRefOid === head);
   const statuses = pulls.map((pull) => {

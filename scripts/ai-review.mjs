@@ -4,19 +4,24 @@ import {
   appendFileSync,
   mkdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import {
   decide,
   formatComment,
-  isInstructions,
   parseReview,
   passes,
   reviewedCommits,
-  reviewerFor,
 } from "./ai-review-lib.mjs";
+import { writeReviewInput } from "./review-input.mjs";
 import { MAX_REVIEWS } from "./limits.mjs";
+import { getSettings, trustedCommit } from "./project.mjs";
+import {
+  authorOf,
+  findPull,
+  requestedIn,
+  reviewerFor,
+} from "./project-lib.mjs";
 
 const { env } = process;
 const repo = env.GH_REPO;
@@ -29,7 +34,8 @@ function run(command, args, options = {}) {
   });
 }
 const gh = (...args) => run("gh", args);
-const api = (path) => JSON.parse(gh("api", path));
+const pages = (path) =>
+  JSON.parse(gh("api", "--paginate", "--slurp", path)).flat();
 
 function output(values) {
   for (const [name, value] of Object.entries(values)) {
@@ -54,31 +60,30 @@ function prepare() {
   if (manual && !/^\d+$/.test(env.PR_INPUT)) {
     throw new Error("Enter the pull request's number.");
   }
-  const open = api(`repos/${repo}/pulls?state=open&base=main&per_page=100`);
-  const pull = open.find((candidate) =>
-    manual
-      ? candidate.number === Number(env.PR_INPUT)
-      : candidate.head.sha === env.HEAD_SHA,
-  );
-  if (!pull || pull.head.repo?.full_name !== repo) {
+  const settings = getSettings(gh, repo);
+  const pull = findPull(pages(`repos/${repo}/pulls?state=open&per_page=100`), {
+    ...{ repo, settings, head: env.HEAD_SHA },
+    number: manual ? Number(env.PR_INPUT) : undefined,
+  });
+  if (!pull) {
     console.log("No open pull request from this repository to review.");
     output({ action: "skip" });
     return;
   }
 
-  const comments = JSON.parse(
-    gh(
-      ...["api", "--paginate", "--slurp"],
-      `repos/${repo}/issues/${pull.number}/comments?per_page=100`,
-    ),
-  )
-    .flat()
-    .map(({ user, body }) => ({ author: user?.login, body: body ?? "" }));
+  const comments = pages(
+    `repos/${repo}/issues/${pull.number}/comments?per_page=100`,
+  ).map(({ user, body }) => ({ author: user?.login, body: body ?? "" }));
   const reviewed = reviewedCommits(comments);
-  const reviewer = reviewerFor({
+  const author = authorOf({
+    byBot: Boolean(env.APP_SLUG) && pull.user.login === `${env.APP_SLUG}[bot]`,
+    commits: pages(
+      `repos/${repo}/pulls/${pull.number}/commits?per_page=100`,
+    ).map(({ commit }) => commit.message),
     branch: pull.head.ref,
     labels: pull.labels.map(({ name }) => name),
   });
+  const { reviewer, sameAi } = reviewerFor({ author, settings });
   const { action, reason } = decide({
     ready: (reviewer === "Claude" ? env.HAS_CLAUDE : env.HAS_CODEX) === "true",
     draft: pull.draft,
@@ -92,53 +97,31 @@ function prepare() {
   output({
     action,
     reviewer,
+    same_ai: sameAi,
     pr: pull.number,
     head: pull.head.sha,
-    base: pull.base.sha,
+    // Its rules count as approved, so nobody may be able to push to it unreviewed.
+    base:
+      action === "review"
+        ? trustedCommit(gh, repo, pull.base.ref, settings)
+        : pull.base.sha,
     number: reviewed.length + 1,
   });
 }
 
 /** Gathers what the reviewer reads. */
 function collect() {
-  mkdirSync("review-input", { recursive: true });
   const pull = JSON.parse(
     gh("pr", "view", env.PR, "--json", "title,body,closingIssuesReferences"),
   );
-  const issues = pull.closingIssuesReferences.map(({ number }) =>
+  const issues = requestedIn(pull).map((number) =>
     JSON.parse(gh("issue", "view", String(number), "--json", "title,body")),
   );
-  writeFileSync(
-    "review-input/request.md",
-    [
-      `# Pull request: ${pull.title}`,
-      pull.body,
-      ...issues.flatMap(({ title, body }) => [
-        `# Linked issue: ${title}`,
-        body,
-      ]),
-    ].join("\n\n"),
-  );
-  const patch = run("git", [
-    ...["-C", "pr", "diff", "--no-ext-diff", "--no-textconv"],
-    `${env.BASE}...${env.HEAD}`,
-    ...["--", ".", ":(exclude,glob)**/package-lock.json"],
-  ]);
-  if (patch.length > 400_000) {
-    throw new Error("This pull request is too large to review automatically.");
-  }
-  writeFileSync("review-input/changes.patch", patch);
-
-  // The reviewer still sees changes to these in the patch. Links could lead it
-  // to files outside the pull request.
-  const files = run("git", ["-C", "pr", "ls-files", "-s", "-z"]).split("\0");
-  for (const [mode, path] of files
-    .filter(Boolean)
-    .map((line) => [line.slice(0, 6), line.slice(line.indexOf("\t") + 1)])) {
-    if (mode === "120000" || isInstructions(path)) {
-      rmSync(`pr/${path}`, { force: true });
-    }
-  }
+  writeReviewInput({
+    ...{ pull, issues, base: env.BASE, head: env.HEAD },
+    folder: ".",
+    git: (...args) => run("git", args),
+  });
   const prompts = new URL("../prompts/", import.meta.url);
   const schema = readFileSync(new URL("review.schema.json", prompts), "utf8");
   mkdirSync(".pipeline", { recursive: true });
@@ -168,6 +151,7 @@ function report() {
   const comment = formatComment({
     review,
     reviewer: env.REVIEWER,
+    sameAi: env.SAME_AI === "true",
     head,
     number: Number(env.NUMBER),
   });

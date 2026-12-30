@@ -1,0 +1,19 @@
+# How the software factory works on this project. Only the owner changes this file: the
+# factory refuses an AI's change to it, and always reads the copy on the default branch.
+# Never put keys, passwords, or personal details here.
+
+# Who builds: claude or codex. This is what the "build" label starts.
+builder: claude
+
+# Who reviews: "other" (the AI that did not build it), claude, or codex. With the same AI
+# for both, the review is still a new session that never sees how the change was made.
+reviewer: other
+
+# The branches. A request can choose its own. Remove the # to change one.
+# Where the work starts. Without it, the branch the work will go to.
+# start_from: develop
+# The name of each new branch. {number} is the request's number, {name} its title, and
+# {builder} the AI that builds it.
+# branch_name: feature/{number}-{name}
+# Where the work goes once the owner approves it. Without it, the default branch.
+# merge_into: develop

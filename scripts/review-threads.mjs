@@ -9,7 +9,12 @@ const THREADS = `query ($owner: String!, $name: String!, $number: Int!) {
           path
           line
           comments(first: 50) {
-            nodes { body author { __typename login } originalCommit { oid } }
+            nodes {
+              body
+              author { __typename login }
+              originalCommit { oid }
+              userContentEdits(first: 20) { totalCount nodes { editor { login } } }
+            }
           }
         }
       }

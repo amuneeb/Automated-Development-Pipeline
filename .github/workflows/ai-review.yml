@@ -1,8 +1,10 @@
 name: AI review
 
-# Once a pull request's checks pass, the AI that did not write it reviews it, and
-# this posts what it finds: Claude reviews Codex's work. Codex reviews the rest, but
-# only with an OPENAI_API_KEY; without one, Codex's own GitHub reviews do that.
+# Once a pull request's checks pass, an AI reviews it, and this posts what it finds.
+# It is the AI that did not write it, unless the project's .github/factory.yml names
+# one for everything. Either way it is a new session that never sees how the change was
+# made. Codex only reviews here with an OPENAI_API_KEY; without one, Codex's own GitHub
+# reviews do that.
 # Projects start it with workflow_run, which uses their main branch's settings and
 # pinned version, so a pull request cannot change its own review. The pull request's code is only
 # read, never run. The jobs that hold an AI's key cannot write to GitHub.
@@ -40,6 +42,7 @@ jobs:
       pull-requests: read
     outputs:
       reviewer: ${{ steps.prepare.outputs.reviewer }}
+      same_ai: ${{ steps.prepare.outputs.same_ai }}
       action: ${{ steps.prepare.outputs.action }}
       pr: ${{ steps.prepare.outputs.pr }}
       head: ${{ steps.prepare.outputs.head }}
@@ -57,6 +60,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          APP_SLUG: ${{ vars.PIPELINE_APP_SLUG }}
           HAS_CODEX: ${{ secrets.OPENAI_API_KEY != '' }}
           HAS_CLAUDE: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
@@ -76,8 +80,10 @@ jobs:
     outputs:
       review: ${{ steps.codex.outputs.final-message }}
     steps:
+      # The project's approved rules, from the branch this change goes to.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.base }}
           persist-credentials: false
       - name: Get the pipeline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -133,8 +139,10 @@ jobs:
     outputs:
       review: ${{ steps.claude.outputs.structured_output }}
     steps:
+      # The project's approved rules, from the branch this change goes to.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.prepare.outputs.base }}
           persist-credentials: false
       - name: Get the pipeline
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -173,7 +181,9 @@ jobs:
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
-          allowed_bots: chatgpt-codex-connector
+          # The pipeline's own bot, whose pull requests Claude reviews if the project
+          # chose that, and Codex.
+          allowed_bots: chatgpt-codex-connector${{ vars.PIPELINE_APP_SLUG && format(',{0}', vars.PIPELINE_APP_SLUG) }}
           prompt: Follow the instructions in .pipeline/prompt.md.
           claude_args: |
             --model opus
@@ -211,5 +221,6 @@ jobs:
           HEAD: ${{ needs.prepare.outputs.head }}
           NUMBER: ${{ needs.prepare.outputs.number }}
           REVIEWER: ${{ needs.prepare.outputs.reviewer }}
+          SAME_AI: ${{ needs.prepare.outputs.same_ai }}
           REVIEW: ${{ needs.codex.outputs.review || needs.claude.outputs.review }}
         run: node scripts/ai-review.mjs report

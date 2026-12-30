@@ -37,7 +37,7 @@ When you build:
   `docs/memory/LESSONS.md`. Usually there is nothing to add.
 - To delete or move a file, use `git rm` or `git mv`. Other commands for it are blocked.
 - Leave your changes uncommitted in the working tree. Do not create a branch.
-- Do not change `.github/`, `.claude/`, `AGENTS.md`, `CLAUDE.md`, or `docs/memory/LIMITS.md`. The pipeline
+- Do not change `.github/`, `.gitlab/`, `.gitlab-ci.yml`, `.claude/`, `AGENTS.md`, `CLAUDE.md`, or `docs/memory/LIMITS.md`. The pipeline
   refuses changes to them. If the issue needs one, choose `question` and say so.
 - Run every check listed in `AGENTS.md` and fix what fails. If the project
   has browser tests, the test browser is already installed.

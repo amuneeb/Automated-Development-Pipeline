@@ -6,6 +6,8 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { getAiTest, getChecks } from "./checks.mjs";
 import { decideLoop, formatRound, formatStop } from "./fix-loop-lib.mjs";
+import { getSettings } from "./project.mjs";
+import { reviewerFor } from "./project-lib.mjs";
 import { getThreads } from "./review-threads.mjs";
 
 const { env } = process;
@@ -38,6 +40,8 @@ function update({ number, user }) {
   const head = pull.head.sha;
   const { action, reason, reasons, round } = decideLoop({
     ...{ pull, repo, bot },
+    // It only looks at the bot's pull requests, which Claude wrote.
+    reviewer: reviewerFor({ author: "claude", settings }).reviewer,
     comments: getAll(`issues/${number}/comments?per_page=100`).map(
       ({ user, body }) => ({ author: user?.login, body: body ?? "" }),
     ),
@@ -56,8 +60,9 @@ function update({ number, user }) {
   }
 }
 
+const settings = getSettings(gh, repo);
 const failures = [];
-for (const pull of getAll("pulls?state=open&base=main&per_page=100")) {
+for (const pull of getAll("pulls?state=open&per_page=100")) {
   try {
     update(pull);
   } catch (error) {

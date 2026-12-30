@@ -15,13 +15,6 @@ export function reviewedCommits(comments) {
     .filter(Boolean);
 }
 
-/** The AI that did not write the pull request. Codex names its branches codex/. */
-export function reviewerFor({ branch, labels }) {
-  const byCodex =
-    labels.includes("author:codex") || branch.startsWith("codex/");
-  return byCodex ? "Claude" : "Codex";
-}
-
 /** Whether to review now. A run the owner starts by hand always reviews. */
 export function decide({ ready, draft, head, reviewed, manual }) {
   if (!ready) return { action: "skip", reason: "the reviewer is not set up" };
@@ -82,7 +75,7 @@ export function clean(text) {
     .trim();
 }
 
-export function formatComment({ review, reviewer, head, number }) {
+export function formatComment({ review, reviewer, sameAi, head, number }) {
   const findings = [...review.findings].sort(
     (a, b) => SEVERITIES.indexOf(a.severity) - SEVERITIES.indexOf(b.severity),
   );
@@ -115,7 +108,7 @@ export function formatComment({ review, reviewer, head, number }) {
   }
   if (findings.length > 0) lines.push("");
   lines.push(
-    `<sub>Review ${number} of commit ${head.slice(0, 7)}. AI reviews can be wrong; the owner decides.</sub>`,
+    `<sub>Review ${number} of commit ${head.slice(0, 7)}.${sameAi ? ` ${reviewer} also wrote this change, in a separate session.` : ""} AI reviews can be wrong; the owner decides.</sub>`,
   );
   return lines.join("\n").slice(0, 60_000);
 }
