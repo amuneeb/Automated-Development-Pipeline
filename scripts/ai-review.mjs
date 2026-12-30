@@ -174,10 +174,15 @@ function report() {
   writeFileSync("comment.md", comment);
   gh("pr", "comment", pr, "--body-file", "comment.md");
   const count = review.findings.length;
+  const unmet = review.requirements.filter(
+    ({ status }) => status === "not_met",
+  ).length;
   setStatus(
     head,
     passes(review) ? "success" : "failure",
-    count === 0 ? "No problems found" : `${count} finding(s); see the comment`,
+    count + unmet === 0
+      ? "No problems found"
+      : `${count} finding(s), ${unmet} unmet requirement(s); see the comment`,
   );
 }
 
