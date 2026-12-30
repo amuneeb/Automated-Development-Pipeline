@@ -122,9 +122,9 @@ export function readRequest(issue, owner, wanted = [LABEL]) {
  * system's programs. They cannot read anything else on the owner's computer. Git's files stay read-only,
  * because this program runs Git in the same folder afterwards.
  */
-const PERMISSIONS = [
+const permissions = (access) => [
   'default_permissions="factory"',
-  'permissions.factory.filesystem={":minimal"="read",":tmpdir"="write",":workspace_roots"={"."="write",".git"="read"}}',
+  `permissions.factory.filesystem={":minimal"="read",":tmpdir"="write",":workspace_roots"={"."="${access}",".git"="read"}}`,
   "permissions.factory.network.enabled=false",
 ];
 
@@ -133,7 +133,12 @@ const PERMISSIONS = [
  * web, no plugins, and none of the owner's own settings or saved permissions. This
  * program does everything that needs GitHub.
  */
-export const codexArguments = ({ folder, schema, answer }) => [
+export const codexArguments = ({
+  folder,
+  schema,
+  answer,
+  readOnly = false,
+}) => [
   "exec",
   "--ignore-user-config",
   "--ignore-rules",
@@ -145,7 +150,10 @@ export const codexArguments = ({ folder, schema, answer }) => [
   ...["-c", 'windows.sandbox="mxc"'],
   // The owner's own skills could be private, and this text can end up in public.
   ...["-c", "skills.include_instructions=false"],
-  ...PERMISSIONS.flatMap((setting) => ["-c", setting]),
+  ...permissions(readOnly ? "read" : "write").flatMap((setting) => [
+    "-c",
+    setting,
+  ]),
   ...["--cd", folder],
   ...["--output-schema", schema],
   ...["--output-last-message", answer],

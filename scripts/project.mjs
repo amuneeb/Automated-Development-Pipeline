@@ -1,5 +1,10 @@
 // Reads a project's settings and branches from GitHub.
-import { parseSettings, SETTINGS_FILE, SettingsError } from "./project-lib.mjs";
+import {
+  isReviewed,
+  parseSettings,
+  SETTINGS_FILE,
+  SettingsError,
+} from "./project-lib.mjs";
 
 /** Undefined if GitHub has no such thing. "gh" runs the GitHub CLI. */
 function optional(gh, ...args) {
@@ -44,9 +49,9 @@ export function trustedCommit(gh, repo, branch, settings) {
   const rules = JSON.parse(
     gh("api", `repos/${repo}/rules/branches/${encodeURIComponent(branch)}`),
   );
-  if (!rules.some(({ type }) => type === "pull_request")) {
+  if (!isReviewed(rules)) {
     throw new SettingsError(
-      `Anyone who can push could change \`${branch}\` without a review. Add a ruleset on GitHub that requires a pull request for it, as for the main branch.`,
+      `Someone could change \`${branch}\` without a review. Give it a ruleset on GitHub that requires a pull request, at least one approval, and a new approval after each push.`,
     );
   }
   return commit;

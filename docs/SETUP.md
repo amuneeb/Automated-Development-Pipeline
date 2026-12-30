@@ -55,7 +55,7 @@ Without `OPENAI_API_KEY`, connect Codex's own GitHub reviews to the project inst
 
 Require a pull request, the `checks` status, an up-to-date branch, and one approval. Let only repository admins bypass the approval, and only through a pull request. Block force pushes and deletion.
 
-Use a ruleset, and give each branch named in `start_from` or `merge_into` one too, now or in a later request. The pipeline refuses a branch other than the default one without a ruleset that requires a pull request, because its code runs near the owner's keys.
+Use a ruleset, and give each branch named in `start_from` or `merge_into` one too, now or in a later request. The pipeline refuses a branch other than the default one without a ruleset that requires a pull request, at least one approval, and a new approval after each push, because its code runs near the owner's keys.
 
 Once `manual-test.yml` is on `main`, run it by hand, then require the `Manual test` status too. Requiring it earlier would block every pull request.
 
@@ -107,7 +107,7 @@ Add `build:codex` to an issue you wrote, or `build` if Codex is the project's bu
 
 ```bash
 npm ci
-node scripts/codex-build.mjs OWNER/REPO
+node scripts/local.mjs OWNER/REPO
 ```
 
 Each run does one thing: it fixes a pull request that Codex built, or else builds the oldest waiting issue. If Codex has a question or cannot finish, it comments on the issue or pull request and adds `needs-owner`. On a pull request, answer in a comment, then remove that label. If anyone else ever removes it, Codex stops working on that pull request. It also does so after 100 comments.
@@ -121,6 +121,33 @@ A fix starts once the checks, the project's review, and the AI test are done and
 - Codex only fixes a pull request if every commit on it came from this program on this computer, and if it does not change the project's packages.
 - To run it by itself, start it from a scheduled task, for example every 15 minutes. Only one run works at a time.
 - OpenAI recommends an API key for automation. Never put a ChatGPT sign-in on a build server.
+
+## Projects on GitLab
+
+This is new and has not been tried on a real GitLab project yet.
+
+GitLab runs the project's own checks. Everything else runs on the owner's computer, with `scripts/local.mjs`: Claude or Codex builds, the reviewer the project chose reviews, and problems go back to the builder, three times at most. No AI's key is ever stored in GitLab. Each run does one thing, so run it from a scheduled task.
+
+1. Copy `templates/` without its `.github` folder, then everything in `templates-gitlab/`. Fit `.gitlab-ci.yml` to the project, and set the choices in `.gitlab/factory.yml`. They mean the same as in "Branches and AIs" above.
+2. Create the labels in section 2 in GitLab.
+3. Protect the default branch and every branch the work goes to. Set "Allowed to push and merge" to "No one", and "Allowed to merge" to "Maintainers". The pipeline refuses any branch other than the default one that is not protected this way. Under Merge requests, require that pipelines succeed.
+4. **Owner:** install [glab](https://gitlab.com/gitlab-org/cli), GitLab's own command line program, and sign in with `glab auth login`. The pipeline treats this account as the owner.
+5. **Owner:** if Claude builds or reviews, sign it in for this program alone. It then sees none of the owner's own settings. The folder is `%LOCALAPPDATA%\software-factory\claude`; run `claude auth login` with `CLAUDE_CONFIG_DIR` set to it.
+6. Write an issue as the owner, add `build`, `build:claude`, or `build:codex`, then run:
+
+```bash
+node scripts/local.mjs gitlab.com/GROUP/PROJECT
+```
+
+What is different from GitHub:
+
+- Claude cannot run commands here, because it cannot isolate them on Windows. It relies on the project's checks to find failures. Codex can run them.
+- There is no AI test in a browser, and no release, rollback, or monitoring. The project's own setup does those.
+- Nothing holds a merge request back for `needs-manual-test`. The owner checks that before merging. GitLab's free plan cannot require an approval either.
+- `/fix` does not work. Answer in a comment, then remove `needs-owner`.
+- If anyone else changes the issue in any way, the build does not start. Comments that were edited are ignored, even the owner's.
+
+To support another service, add a file to `scripts/hosts/` with the same functions as the ones there.
 
 ## If this repository is ever renamed
 

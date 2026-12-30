@@ -10,7 +10,7 @@ export const BUILD_LABELS = ["build", "build:claude"];
 
 /** Files the builder may never change, whatever the issue says. */
 const PROTECTED =
-  /^(\.github|\.claude)\/|^\.mcp\.json$|^docs\/memory\/LIMITS\.md$|(^|\/)(AGENTS|CLAUDE)(\.local)?\.md$/i;
+  /^(\.github|\.gitlab|\.claude)\/|^\.gitlab-ci\.yml$|^\.mcp\.json$|^docs\/memory\/LIMITS\.md$|(^|\/)(AGENTS|CLAUDE)(\.local)?\.md$/i;
 
 /** Files that decide which packages are installed. */
 const PACKAGES = /(^|\/)(package(-lock)?\.json|\.npmrc)$/i;
@@ -239,6 +239,7 @@ export function formatFixComment({
   automatic,
   runUrl,
   builder = "Claude",
+  local = builder === "Codex",
 }) {
   const details = runUrl && `<sub>[Run details](${runUrl})</sub>`;
   if (outcome === "built") {
@@ -263,9 +264,9 @@ export function formatFixComment({
     refused: `${builder} did not start`,
     failed: "The fix did not finish",
   }[outcome];
-  // Codex works on the owner's computer, where the label is what it goes by.
+  // On the owner's computer, the label is what the program goes by.
   const next = (
-    builder === "Codex"
+    local
       ? {
           question:
             "Answer in a comment here, then remove the `needs-owner` label.",

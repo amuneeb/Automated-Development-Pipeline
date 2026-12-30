@@ -4,6 +4,7 @@ import { protectedFiles } from "./ai-build-lib.mjs";
 import {
   branchesFor,
   isCovered,
+  isReviewed,
   linkedIssue,
   overwriteRule,
   parseSettings,
@@ -60,6 +61,12 @@ describe("parseSettings", () => {
     });
     expect(protectedFiles([SETTINGS_FILE])).toEqual([SETTINGS_FILE]);
   });
+});
+
+it("has the same starter settings for GitLab", () => {
+  const read = (path) =>
+    readFileSync(new URL(`../${path}/factory.yml`, import.meta.url), "utf8");
+  expect(read("templates-gitlab/.gitlab")).toBe(read("templates/.github"));
 });
 
 describe("branchesFor", () => {
@@ -158,6 +165,8 @@ describe("reviewerFor", () => {
     expect(of("codex/add-x", []).reviewer).toBe("Claude");
     expect(of("x", ["author:codex"]).reviewer).toBe("Claude");
     expect(of("pipeline/codex/", []).reviewer).toBe("Codex");
+    // A project can name its branches anything, so the label wins.
+    expect(of("codex/7", ["author:claude"]).reviewer).toBe("Codex");
   });
   it("can use one AI for everything, and says so", () => {
     expect(of("x", ["author:claude"], "reviewer: claude")).toEqual({
@@ -166,6 +175,25 @@ describe("reviewerFor", () => {
     });
     expect(of("x", ["author:codex"], "reviewer: claude").sameAi).toBe(false);
     expect(of("x", ["author:codex"], "reviewer: codex").sameAi).toBe(true);
+  });
+});
+
+describe("isReviewed", () => {
+  const rule = (count, change) => ({
+    type: "pull_request",
+    parameters: { required_approving_review_count: count, ...change },
+  });
+  const stale = { dismiss_stale_reviews_on_push: true };
+  it("needs an approval that a later push cannot reuse", () => {
+    expect(isReviewed([rule(1, stale)])).toBe(true);
+    expect(isReviewed([rule(1), rule(0, stale)])).toBe(true);
+    expect(isReviewed([rule(1, { require_last_push_approval: true })])).toBe(
+      true,
+    );
+    expect(isReviewed([rule(0, stale)])).toBe(false);
+    expect(isReviewed([rule(1)])).toBe(false);
+    expect(isReviewed([{ type: "deletion" }])).toBe(false);
+    expect(isReviewed([])).toBe(false);
   });
 });
 

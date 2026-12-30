@@ -2,7 +2,7 @@
 
 One AI builds, the other checks, you sign off.
 
-Takes an issue to a live release with AI doing the work and a person making the decisions. It runs on GitHub Actions, inside each project that uses it.
+Takes an issue to a live release with AI doing the work and a person making the decisions. It runs on GitHub Actions, inside each project that uses it. For projects on GitLab, the AIs run on the owner's computer instead; that is new, and does less (see `docs/SETUP.md`).
 
 1. **Ask:** the owner writes an issue and adds the `build` label.
 2. **Build:** Claude Code writes the change and a bot opens a pull request. The owner can also have Codex build it, with the `build:codex` label and a program that runs on the owner's computer.
@@ -29,13 +29,13 @@ Takes an issue to a live release with AI doing the work and a person making the 
 
 ## What is in here
 
-| Folder               | Contents                                                  |
-| -------------------- | --------------------------------------------------------- |
-| `.github/workflows/` | The shared workflows (`checks.yml` is only for this repo) |
-| `scripts/`           | The decisions behind them, with tests                     |
-| `prompts/`           | What the builder and reviewer are told                    |
-| `templates/`         | Files to copy into a project                              |
-| `docs/SETUP.md`      | How to connect a project                                  |
+| Folder               | Contents                                                   |
+| -------------------- | ---------------------------------------------------------- |
+| `.github/workflows/` | The shared workflows (`checks.yml` is only for this repo)  |
+| `scripts/`           | The decisions behind them, with tests                      |
+| `prompts/`           | What the builder and reviewer are told                     |
+| `templates/`         | Files to copy into a project (`templates-gitlab/`: GitLab) |
+| `docs/SETUP.md`      | How to connect a project                                   |
 
 Releases to GitHub Pages are supported now. Other platforms will be added when a project needs one.
 

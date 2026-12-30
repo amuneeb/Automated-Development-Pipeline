@@ -1,5 +1,6 @@
 // The project's settings, and what follows from them. No network access, so it can be tested.
-// A project keeps them in .github/factory.yml, which no AI may change. A request can
+// A project keeps them in .github/factory.yml, or .gitlab/factory.yml on GitLab, which
+// no AI may change. A request can
 // choose its own branches in a block that starts with ```factory.
 
 export const SETTINGS_FILE = ".github/factory.yml";
@@ -55,15 +56,11 @@ function parseLines(text, keys, where) {
 }
 
 /** The project's settings. An empty or missing file means the defaults. */
-export function parseSettings(text, defaultBranch) {
-  const values = parseLines(
-    text,
-    [...BRANCHES, ...Object.keys(CHOICES)],
-    SETTINGS_FILE,
-  );
+export function parseSettings(text, defaultBranch, file = SETTINGS_FILE) {
+  const values = parseLines(text, [...BRANCHES, ...Object.keys(CHOICES)], file);
   if (values.branch_name && !values.branch_name.includes("{number}")) {
     throw new SettingsError(
-      `In ${SETTINGS_FILE}, "branch_name" needs {number}, so that every request gets its own branch.`,
+      `In ${file}, "branch_name" needs {number}, so that every request gets its own branch.`,
     );
   }
   return {
@@ -144,15 +141,36 @@ export function requestedIn({ body, closingIssuesReferences: linked }) {
 
 const NAMES = { claude: "Claude", codex: "Codex" };
 
-/** Who wrote a pull request and who reviews it. Codex names its branches codex/. */
+/**
+ * Who wrote a pull request and who reviews it. The pipeline's label says who wrote it.
+ * Without one, Codex's own branches start with codex/.
+ */
 export function reviewerFor({ branch, labels, settings }) {
   const author =
-    labels.includes("author:codex") || branch.startsWith("codex/")
+    labels.includes("author:codex") ||
+    (!labels.includes("author:claude") && branch.startsWith("codex/"))
       ? "codex"
       : "claude";
   const other = author === "codex" ? "claude" : "codex";
   const reviewer = settings.reviewer === "other" ? other : settings.reviewer;
   return { reviewer: NAMES[reviewer], sameAi: reviewer === author };
+}
+
+/**
+ * Whether GitHub's rules let nothing reach a branch without someone else's approval of
+ * its latest version. GitHub applies all of a branch's rules together.
+ */
+export function isReviewed(rules) {
+  const all = rules
+    .filter(({ type }) => type === "pull_request")
+    .map(({ parameters }) => parameters ?? {});
+  return (
+    all.some((rule) => rule.required_approving_review_count > 0) &&
+    all.some(
+      (rule) =>
+        rule.dismiss_stale_reviews_on_push || rule.require_last_push_approval,
+    )
+  );
 }
 
 /** Whether the pipeline looks after a pull request, judging by where it goes. */

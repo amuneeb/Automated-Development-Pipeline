@@ -4,17 +4,16 @@ import {
   appendFileSync,
   mkdirSync,
   readFileSync,
-  rmSync,
   writeFileSync,
 } from "node:fs";
 import {
   decide,
   formatComment,
-  isInstructions,
   parseReview,
   passes,
   reviewedCommits,
 } from "./ai-review-lib.mjs";
+import { writeReviewInput } from "./review-input.mjs";
 import { MAX_REVIEWS } from "./limits.mjs";
 import { getSettings } from "./project.mjs";
 import { isCovered, requestedIn, reviewerFor } from "./project-lib.mjs";
@@ -103,44 +102,17 @@ function prepare() {
 
 /** Gathers what the reviewer reads. */
 function collect() {
-  mkdirSync("review-input", { recursive: true });
   const pull = JSON.parse(
     gh("pr", "view", env.PR, "--json", "title,body,closingIssuesReferences"),
   );
   const issues = requestedIn(pull).map((number) =>
     JSON.parse(gh("issue", "view", String(number), "--json", "title,body")),
   );
-  writeFileSync(
-    "review-input/request.md",
-    [
-      `# Pull request: ${pull.title}`,
-      pull.body,
-      ...issues.flatMap(({ title, body }) => [
-        `# Linked issue: ${title}`,
-        body,
-      ]),
-    ].join("\n\n"),
-  );
-  const patch = run("git", [
-    ...["-C", "pr", "diff", "--no-ext-diff", "--no-textconv"],
-    `${env.BASE}...${env.HEAD}`,
-    ...["--", ".", ":(exclude,glob)**/package-lock.json"],
-  ]);
-  if (patch.length > 400_000) {
-    throw new Error("This pull request is too large to review automatically.");
-  }
-  writeFileSync("review-input/changes.patch", patch);
-
-  // The reviewer still sees changes to these in the patch. Links could lead it
-  // to files outside the pull request.
-  const files = run("git", ["-C", "pr", "ls-files", "-s", "-z"]).split("\0");
-  for (const [mode, path] of files
-    .filter(Boolean)
-    .map((line) => [line.slice(0, 6), line.slice(line.indexOf("\t") + 1)])) {
-    if (mode === "120000" || isInstructions(path)) {
-      rmSync(`pr/${path}`, { force: true });
-    }
-  }
+  writeReviewInput({
+    ...{ pull, issues, base: env.BASE, head: env.HEAD },
+    folder: ".",
+    git: (...args) => run("git", args),
+  });
   const prompts = new URL("../prompts/", import.meta.url);
   const schema = readFileSync(new URL("review.schema.json", prompts), "utf8");
   mkdirSync(".pipeline", { recursive: true });

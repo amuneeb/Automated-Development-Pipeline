@@ -2,6 +2,8 @@
 # One extended regular expression per line, matched against the file path.
 ^\.github/
 ^\.claude/
+^\.gitlab/
+^\.gitlab-ci\.yml$
 (^|/)(AGENTS|CLAUDE)\.md$
 (^|/)(infra|migrations|auth)/
 (^|/)\.env

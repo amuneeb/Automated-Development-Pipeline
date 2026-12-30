@@ -11,27 +11,27 @@ import {
 } from "./fix-loop-lib.mjs";
 import { MAX_ROUNDS } from "./limits.mjs";
 
-const ACTIONS = "github-actions[bot]";
+export const ACTIONS = "github-actions[bot]";
 
 /**
- * The issue a pull request of this program belongs to, or undefined for any other. The
+ * This program's note about a pull request it opened, or undefined for any other. The
  * records are this program's own notes on this computer, one line of JSON for each pull
  * request it opened. What the pull request says about itself could mislead.
  */
-export function codexIssueFor(
+export function recordFor(
   { number, base, head, user },
   { repo, owner, records },
 ) {
   if (head.repo?.full_name !== repo || user.login !== owner) return undefined;
   return records
     .filter(Boolean)
-    .map((line) => JSON.parse(line))
+    .map((line) => ({ builder: "codex", ...JSON.parse(line) }))
     .find(
       (record) =>
         record.number === number &&
         record.work === head.ref &&
         record.into === base.ref,
-    )?.issue;
+    );
 }
 
 /** A pull request's comments and removed labels, with who was behind each. */
@@ -116,11 +116,12 @@ export function doubtAbout({ comments, timelineItems }, owner) {
  * What to do about one of this program's pull requests now: "wait" for results, "fix"
  * it, "stop" and hand over to the owner, or "nothing". Only the review by the
  * project's reviewer counts: Claude, unless the project chose Codex for everything.
- * Codex's reviews come from its GitHub connection, which never sees how it was built.
+ * On GitHub, Codex's reviews come from its connection there ("codexReviews"), which
+ * never sees how it was built.
  */
 export function decideCodexFix({
   pull,
-  reviewer = "Claude",
+  codexReviews = false,
   comments,
   threads = [],
   files,
@@ -141,10 +142,9 @@ export function decideCodexFix({
   }
   if (doubt) return nothing(doubt);
   if (!checks) return wait("the checks are not done");
-  const byCodex = reviewer === "Codex";
-  const review = byCodex ? undefined : ownReview(comments, head);
-  // Claude's review and the AI test only start when the checks have passed.
-  if (checks.passed && !(byCodex ? codexIsDone(comments, head) : review)) {
+  const review = codexReviews ? undefined : ownReview(comments, head);
+  // The other reviews and the AI test only start when the checks have passed.
+  if (checks.passed && !(codexReviews ? codexIsDone(comments, head) : review)) {
     return wait("the AI review is not done");
   }
   if (checks.passed && usesAiTest && (!aiTest || aiTest.state === "pending")) {
@@ -153,7 +153,7 @@ export function decideCodexFix({
 
   const reasons = [
     ...ownProblems({ checks, review, aiTest }),
-    byCodex && codexProblem(threads, head),
+    codexReviews && codexProblem(threads, head),
   ].filter(Boolean);
   if (reasons.length === 0) return nothing("nothing needs a fix");
   const stop = (reason) => ({ action: "stop", reason, reasons });
@@ -178,18 +178,18 @@ export const fixRequestFor = (reasons) =>
   `${reasons.join(" ")} Fix the cause of every problem listed here. If the checks failed, run them all first to see why.`;
 
 /** The comment before each fix. */
-export const formatCodexRound = ({ round, reasons }) =>
+export const formatCodexRound = ({ round, reasons, builder = "Codex" }) =>
   [
     MARK,
     `**Automatic fix ${round} of ${MAX_ROUNDS}.** ${reasons.join(" ")}`,
-    "Codex is working on it on the owner's computer.",
+    `${builder} is working on it on the owner's computer.`,
     "<sub>To stop automatic fixes here, add the `needs-owner` label.</sub>",
   ].join("\n\n");
 
-export const formatCodexStop = ({ reason, reasons }) =>
+export const formatCodexStop = ({ reason, reasons, builder = "Codex" }) =>
   [
     MARK,
-    "### Codex will not fix this by itself",
+    `### ${builder} will not fix this by itself`,
     `${reasons.join(" ")} ${reason}`,
     "**Next:** change it by hand, or close this, make the issue clearer, and add the build label again.",
   ].join("\n\n");

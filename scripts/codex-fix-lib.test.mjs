@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { formatFixComment } from "./ai-build-lib.mjs";
 import { MARK, SELF } from "./codex-build-lib.mjs";
 import {
-  codexIssueFor,
+  recordFor,
   decideCodexFix,
   doubtAbout,
   formatCodexRound,
@@ -41,14 +41,17 @@ const broken = {
 };
 const decide = (change) => decideCodexFix({ ...broken, ...change });
 
-describe("codexIssueFor", () => {
+describe("recordFor", () => {
   const record = { number: 8, issue: 3, work: "codex/issue-3", into: "main" };
   const where = {
     ...{ repo: "o/site", owner: "o" },
     records: [JSON.stringify(record), ""],
   };
   it("knows this program's own pull requests", () => {
-    expect(codexIssueFor(pull, where)).toBe(3);
+    expect(recordFor(pull, where)).toMatchObject({
+      issue: 3,
+      builder: "codex",
+    });
   });
   it.each([
     ["another author", { user: { login: "x" } }],
@@ -57,7 +60,7 @@ describe("codexIssueFor", () => {
     ["a pull request it did not open", { number: 9 }],
     ["another target", { base: { ref: "test" } }],
   ])("leaves out %s", (_, change) => {
-    expect(codexIssueFor({ ...pull, ...change }, where)).toBeUndefined();
+    expect(recordFor({ ...pull, ...change }, where)).toBeUndefined();
   });
 });
 
@@ -140,7 +143,7 @@ describe("a project where Codex also reviews", () => {
     author: CODEX,
     body: `<!-- codex-review-state:v1 {"code_review":{"commit_sha":"${HEAD}","status":"${status}"}} -->`,
   });
-  const byCodex = (change) => decide({ reviewer: "Codex", ...change });
+  const byCodex = (change) => decide({ codexReviews: true, ...change });
   it("goes by Codex's GitHub reviews", () => {
     expect(byCodex({ comments: [] }).action).toBe("wait");
     expect(byCodex({ comments: [state("in_progress")] }).action).toBe("wait");
