@@ -27,6 +27,10 @@ reading the surrounding code:
 Do not report style, naming, formatting, praise, guesses, or problems that were
 already there. An empty list is a good result when nothing is wrong.
 
+Do not report that the author did not run the tests or other checks, whatever `AGENTS.md`
+says about that. Some authors cannot. The project's own checks run on every pull request
+apart from this review, and it cannot merge until they pass. Do report a missing test.
+
 Severity:
 
 - `critical`: security or privacy harm, data loss, or a broken site
