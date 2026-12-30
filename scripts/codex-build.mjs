@@ -48,10 +48,10 @@ import { getAiTest, getChecks } from "./checks.mjs";
 import {
   codexIssueFor,
   decideCodexFix,
+  doubtAbout,
   fixRequestFor,
   formatCodexRound,
   formatCodexStop,
-  onlyOwnerResumed,
   PULL_QUERY,
   readComments,
 } from "./codex-fix-lib.mjs";
@@ -388,7 +388,9 @@ function fix({ number, head }, issueNumber, comments, reasons) {
   if (
     now.state !== "open" ||
     now.head.sha !== head.sha ||
-    now.labels.some(({ name }) => name === "needs-owner")
+    now.labels.some(({ name }) => name === "needs-owner") ||
+    // The owner may have added the label, and someone else removed it again.
+    doubtAbout(query(PULL_QUERY, number).pullRequest, owner)
   ) {
     throw new BuildError("The pull request changed while Codex was working.");
   }
@@ -407,11 +409,8 @@ function fixOne(pulls) {
   );
   for (const { number, issueNumber } of pulls) {
     const pull = getInRepo(`pulls/${number}`);
-    const { comments: all, timelineItems } = query(
-      PULL_QUERY,
-      number,
-    ).pullRequest;
-    const comments = readComments(all.nodes, owner);
+    const { pullRequest } = query(PULL_QUERY, number);
+    const comments = readComments(pullRequest.comments.nodes, owner);
     const { action, reason, reasons, round } = decideCodexFix({
       pull,
       comments,
@@ -419,7 +418,7 @@ function fixOne(pulls) {
         ({ filename, previous_filename: old }) =>
           old ? [filename, old] : [filename],
       ),
-      onlyOwner: onlyOwnerResumed(timelineItems, owner),
+      doubt: doubtAbout(pullRequest, owner),
       pushed: readLines(pushedFile),
       rounds: readLines(fixesFile).filter((line) => line === String(number))
         .length,

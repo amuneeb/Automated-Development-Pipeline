@@ -4,9 +4,9 @@ import { MARK, SELF } from "./codex-build-lib.mjs";
 import {
   codexIssueFor,
   decideCodexFix,
+  doubtAbout,
   formatCodexRound,
   formatCodexStop,
-  onlyOwnerResumed,
   readComments,
 } from "./codex-fix-lib.mjs";
 import { MAX_ROUNDS } from "./limits.mjs";
@@ -30,7 +30,6 @@ const broken = {
   pull,
   comments: [review("changes needed")],
   files: ["src/a.ts"],
-  onlyOwner: true,
   pushed: [HEAD],
   rounds: 0,
   checks: passed,
@@ -100,23 +99,30 @@ describe("readComments", () => {
   });
 });
 
-describe("onlyOwnerResumed", () => {
+describe("doubtAbout", () => {
   const removed = (login, name = "needs-owner") => ({
     actor: { login },
     label: { name },
   });
-  const check = (nodes, filteredCount = nodes.length) =>
-    onlyOwnerResumed({ filteredCount, nodes }, "o");
+  const check = (nodes, { removals = nodes.length, comments = 1 } = {}) =>
+    doubtAbout(
+      {
+        comments: { totalCount: comments, nodes: [{}] },
+        timelineItems: { filteredCount: removals, nodes },
+      },
+      "o",
+    );
 
   it("lets only the owner take a pull request back", () => {
-    expect(check([])).toBe(true);
-    expect(check([removed("o"), removed("x", "other")])).toBe(true);
-    expect(check([removed("x")])).toBe(false);
-    expect(check([removed("x"), removed("o")])).toBe(false);
+    expect(check([])).toBeUndefined();
+    expect(check([removed("o"), removed("x", "other")])).toBeUndefined();
+    expect(check([removed("x")])).toMatch("someone else");
+    expect(check([removed("x"), removed("o")])).toMatch("someone else");
   });
 
-  it("says no when it cannot see every removal", () => {
-    expect(check([removed("o")], 101)).toBe(false);
+  it("leaves it alone when it cannot see everything", () => {
+    expect(check([removed("o")], { removals: 101 })).toBeTruthy();
+    expect(check([], { comments: 101 })).toMatch("too many comments");
   });
 });
 
@@ -160,7 +166,7 @@ describe("decideCodexFix", () => {
 
   it.each([
     ["nothing is wrong", { comments: [review("passed")] }],
-    ["someone else took it from the owner", { onlyOwner: false }],
+    ["something about it is in doubt", { doubt: "x" }],
     ["it is closed", { pull: { ...pull, state: "closed" } }],
     ["it is a draft", { pull: { ...pull, draft: true } }],
     [

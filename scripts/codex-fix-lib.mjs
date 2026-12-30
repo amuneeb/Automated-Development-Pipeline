@@ -29,6 +29,7 @@ export const PULL_QUERY = `
           nodes { ... on UnlabeledEvent { actor { login } label { name } } }
         }
         comments(last: 100) {
+          totalCount
           nodes {
             body
             author { __typename login }
@@ -57,12 +58,23 @@ export const readComments = (nodes, owner) =>
       return { author: body.startsWith(MARK) ? SELF : owner, body };
     });
 
-/** Whether only the owner ever took the pull request back from "needs-owner". */
-export const onlyOwnerResumed = ({ filteredCount, nodes }, owner) =>
-  filteredCount === nodes.length &&
-  nodes
-    .filter(({ label }) => label.name === "needs-owner")
-    .every(({ actor }) => actor?.login === owner);
+/**
+ * Why Codex should leave a pull request alone, or undefined. It must see everything:
+ * only the owner may take a pull request back from "needs-owner", and a flood of
+ * comments could hide the owner's answer.
+ */
+export function doubtAbout({ comments, timelineItems }, owner) {
+  if (comments.totalCount !== comments.nodes.length) {
+    return "it has too many comments to read";
+  }
+  const { filteredCount, nodes } = timelineItems;
+  const onlyOwner =
+    filteredCount === nodes.length &&
+    nodes
+      .filter(({ label }) => label.name === "needs-owner")
+      .every(({ actor }) => actor?.login === owner);
+  return onlyOwner ? undefined : "someone else removed the owner's label";
+}
 
 /**
  * What to do about one of this program's pull requests now: "wait" for results, "fix"
@@ -73,7 +85,7 @@ export function decideCodexFix({
   pull,
   comments,
   files,
-  onlyOwner,
+  doubt,
   pushed,
   rounds,
   checks,
@@ -88,9 +100,7 @@ export function decideCodexFix({
   if (pull.labels.some(({ name }) => name === "needs-owner")) {
     return nothing("it is waiting for the owner");
   }
-  if (!onlyOwner) {
-    return nothing("someone else removed the owner's label");
-  }
+  if (doubt) return nothing(doubt);
   if (!checks) return wait("the checks are not done");
   const review = ownReview(comments, head);
   // The review and the AI test only start when the checks have passed.
