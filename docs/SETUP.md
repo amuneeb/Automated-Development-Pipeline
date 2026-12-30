@@ -66,6 +66,26 @@ The pipeline copies `needs-manual-test` from an issue to its pull request. Only 
 - Run the deploy workflow with `drill`, and confirm the previous version comes back.
 - Run the monitor with `drill`, and confirm an issue opens, then closes after a normal run.
 
+## Building with Codex (optional)
+
+Codex builds on the owner's computer, signed in with their ChatGPT account. It needs Node, Git, the GitHub CLI signed in as the project's owner, and the ChatGPT desktop app on Windows or the Codex CLI elsewhere. It has only been tried on Windows, where it needs Codex's MXC sandbox.
+
+Add `build:codex` to an issue you wrote, then run this from a copy of this repository:
+
+```bash
+npm ci
+node scripts/codex-build.mjs OWNER/REPO
+```
+
+It builds the oldest waiting issue, opens a pull request, and stops. If Codex has a question or cannot finish, it comments on the issue and adds `needs-owner`.
+
+- Codex only starts if you alone wrote, edited, and labelled the issue. It ignores comments that anyone else wrote or edited.
+- Codex cannot read anything outside the project, and has no internet access.
+- Packages are installed without their own setup scripts.
+- Codex does not use your personal skills. If you have a personal `AGENTS.md` in Codex's own folder, the program stops, because Codex would load it. Checks that need it, such as a site build that downloads fonts, run only on the pull request.
+- Automatic fixes do not cover Codex's pull requests yet.
+- OpenAI recommends an API key for automation. Never put a ChatGPT sign-in on a build server.
+
 ## If this repository is ever renamed
 
 GitHub does not redirect workflow calls to the new address, so every connected project stops building and releasing until its workflows use it. Open a pull request with the new address in each project first, rename, then merge those pull requests straight away.

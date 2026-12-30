@@ -206,7 +206,7 @@ export function protectedFiles(files) {
   return files.filter((file) => PROTECTED.test(file));
 }
 
-export function formatPullRequest({ result, issue }) {
+export function formatPullRequest({ result, issue, builder = "Claude Code" }) {
   const checked = result.checked.map((item) => `- ${clean(item)}`);
   return {
     title: clean(result.title).replace(/\s+/g, " ").slice(0, 100),
@@ -220,7 +220,7 @@ export function formatPullRequest({ result, issue }) {
       clean(result.manual_test) || "Not needed",
       "## Risks and how to undo it",
       clean(result.risks) || "Not reported.",
-      "<sub>Built by Claude Code. It needs the owner's approval before it can merge.</sub>",
+      `<sub>Built by ${builder}. It needs the owner's approval before it can merge.</sub>`,
     ]
       .join("\n\n")
       .slice(0, 60_000),
@@ -273,10 +273,15 @@ export function formatFixComment({
     .slice(0, 60_000);
 }
 
-export function formatIssueComment({ outcome, message, runUrl }) {
+export function formatIssueComment({
+  outcome,
+  message,
+  runUrl,
+  builder = "Claude",
+}) {
   const heading = {
-    question: "Claude has a question before building this",
-    proposal: "Claude proposes a design before building this",
+    question: `${builder} has a question before building this`,
+    proposal: `${builder} proposes a design before building this`,
     failed: "The build did not finish",
   }[outcome];
   const next = {
@@ -285,7 +290,7 @@ export function formatIssueComment({ outcome, message, runUrl }) {
       "To go ahead, say so in a comment, then add the build label again. To change it, say what should be different.",
     failed: "To try again, add the build label again.",
   }[outcome];
-  return `### ${heading}\n\n${clean(message)}\n\n**Next:** ${next}\n\n<sub>[Run details](${runUrl})</sub>`.slice(
+  return `### ${heading}\n\n${clean(message)}\n\n**Next:** ${next}${runUrl ? `\n\n<sub>[Run details](${runUrl})</sub>` : ""}`.slice(
     0,
     60_000,
   );

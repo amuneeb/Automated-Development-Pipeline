@@ -5,7 +5,7 @@ One AI builds, the other checks, you sign off.
 Takes an issue to a live release with AI doing the work and a person making the decisions. It runs on GitHub Actions, inside each project that uses it.
 
 1. **Ask:** the owner writes an issue and adds the `build` label.
-2. **Build:** Claude Code writes the change and a bot opens a pull request. The owner can also have Codex build it.
+2. **Build:** Claude Code writes the change and a bot opens a pull request. The owner can also have Codex build it, with the `build:codex` label and a program that runs on the owner's computer.
 3. **Check:** the project's own tests run.
 4. **Review:** the AI that did not write the change reviews it.
 5. **Test:** Claude uses a private copy of the site in a real browser, tries everything the issue asked for, and reports what passed and failed, with screenshots. It never sees how the change was built.
@@ -19,6 +19,7 @@ Takes an issue to a live release with AI doing the work and a person making the 
 
 - Only the repository owner can start a build, and only from an issue they wrote.
 - The AI never holds a key that can change the repository. It hands over a patch, and a separate job checks and publishes it.
+- Codex on the owner's computer works in its own copy of the project. It cannot read the owner's other files, use the internet, or use their sign-ins or saved permissions. The program that started it checks the changes and opens the pull request.
 - Automatic fixes stop after three rounds, when Claude has a question, or when the owner adds the `needs-owner` label. They never merge anything.
 - The bot cannot change workflows, AI instructions, or anything else in `.github/`.
 - There are no secrets here. Each project keeps its own in a GitHub environment that only its `main` branch can use.
